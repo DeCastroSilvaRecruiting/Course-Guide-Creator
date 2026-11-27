@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Course Guide Studio</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script>window.__libFail = {leaflet:false};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" onerror="window.__libFail.leaflet=true"></script>
+<style>
+  :root{
+    --ink:#12211c; --fw-dark:#153228; --fw:#1f4a3a; --fw-light:#2f6b4f; --sand:#d3a25c; --sand-light:#e9c98a;
+    --cream:#f3efe2; --flag:#b6452d; --sky:#6d94a3; --line:rgba(243,239,226,0.18); --r:6px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    --serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  }
+  *{box-sizing:border-box;} [hidden]{display:none !important;}
+  html,body{margin:0;min-height:100%;}
+  body{font-family:var(--sans);background:var(--ink);color:var(--cream);font-size:15px;line-height:1.45;}
+  header{background:var(--fw-dark);border-bottom:1px solid var(--line);padding:12px 16px 0;position:sticky;top:0;z-index:50;}
+  .brand{font-family:var(--serif);font-size:1.2rem;color:var(--sand-light);font-weight:600;}
+  .brand small{display:block;font-family:var(--sans);font-size:0.74rem;color:var(--cream);opacity:.65;font-weight:400;}
+  nav{display:flex;gap:2px;margin-top:8px;overflow-x:auto;}
+  nav button{background:none;border:none;color:var(--cream);opacity:.7;padding:10px 12px;font:600 0.82rem var(--sans);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;}
+  nav button.on{opacity:1;border-bottom-color:var(--sand);color:var(--sand-light);}
+  nav .pill{display:inline-block;background:var(--sand);color:var(--ink);border-radius:10px;padding:0 6px;font-size:.7rem;margin-left:4px;}
+  main{max-width:880px;margin:0 auto;padding:16px;}
+  .card{background:var(--fw-dark);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px;}
+  .card h2{font:600 1.25rem var(--serif);color:var(--sand-light);margin:0 0 10px;}
+  .card h3{font:600 .72rem var(--sans);text-transform:uppercase;letter-spacing:.07em;color:var(--sand);margin:0 0 10px;}
+  .hint{font-size:.8rem;opacity:.75;margin:6px 0;} .hint.err{color:#f0b6a4;opacity:1;}
+  input,select,textarea{background:var(--fw);color:var(--cream);border:1px solid var(--line);border-radius:var(--r);padding:9px 10px;font:16px var(--sans);width:100%;}
+  textarea{resize:vertical;min-height:90px;}
+  label.lbl{display:block;font-size:.74rem;opacity:.7;margin:10px 0 4px;}
+  .row{display:flex;gap:8px;flex-wrap:wrap;} .row>*{flex:1;min-width:150px;}
+  .btn{background:var(--fw);color:var(--cream);border:1px solid var(--line);border-radius:var(--r);padding:9px 14px;font:600 .85rem var(--sans);cursor:pointer;width:auto;}
+  .btn.primary{background:var(--sand);color:var(--ink);border-color:var(--sand);}
+  .btn.ghost{background:none;} .btn:disabled{opacity:.45;cursor:not-allowed;} .btn.sm{padding:5px 10px;font-size:.76rem;}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+  .cand{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);}
+  .cand:first-child{border-top:none;} .cand .t{font-weight:600;} .cand .s{font-size:.78rem;opacity:.7;}
+  .tag{display:inline-block;font-size:.66rem;padding:1px 7px;border-radius:10px;background:var(--fw-light);margin-left:6px;text-transform:uppercase;letter-spacing:.03em;vertical-align:middle;}
+  .tag.warn{background:rgba(182,69,45,.5);} .tag.ok{background:rgba(47,107,79,.8);} .tag.sand{background:var(--sand);color:var(--ink);}
+  .frow{display:grid;grid-template-columns:1fr;gap:4px;padding:10px 0;border-top:1px solid var(--line);}
+  .frow:first-of-type{border-top:none;}
+  .frow .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.78rem;}
+  .frow .top b{font-weight:600;font-size:.82rem;} .src{opacity:.6;font-size:.7rem;}
+  .frow .inp{display:flex;gap:6px;align-items:center;} .frow a.lnk{color:var(--sand-light);font-size:.8rem;white-space:nowrap;}
+  .chk{display:flex;align-items:center;gap:6px;font-size:.76rem;cursor:pointer;} .chk input{width:auto;}
+  #vmap{height:230px;border-radius:var(--r);margin-bottom:12px;background:#0c1a15;}
+  table.t{width:100%;border-collapse:collapse;font-size:.8rem;} table.t th{text-align:left;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--sand);padding:4px;border-bottom:1px solid var(--line);}
+  table.t td{padding:5px 4px;border-bottom:1px solid var(--line);} td.n,th.n{text-align:right;}
+  .job{border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px;background:var(--fw);}
+  .job .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;} .job .nm{font-weight:600;}
+  .job .meta{font-size:.74rem;opacity:.7;margin-top:2px;}
+  .st{font-size:.68rem;padding:2px 8px;border-radius:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;}
+  .st.queued{background:#8a7a45;} .st.running{background:#2f6bb0;} .st.done{background:#2f7a4f;} .st.error{background:#a8402a;} .st.manual{background:#6a5a8a;}
+  .bar{height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;margin-top:8px;} .bar i{display:block;height:100%;width:40%;background:var(--sand);animation:slide 1.4s infinite ease-in-out;}
+  @keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}
+  pre.cmd{background:#0c1a15;border:1px solid var(--line);border-radius:var(--r);padding:10px;max-height:340px;overflow:auto;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;}
+  #modal{position:fixed;inset:0;background:rgba(8,16,13,.92);z-index:200;display:none;flex-direction:column;}
+  #modal.open{display:flex;} #modal .mh{display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--fw-dark);border-bottom:1px solid var(--line);}
+  #modal .mh h3{margin:0;flex:1;font:600 1rem var(--serif);color:var(--sand-light);text-transform:none;letter-spacing:0;}
+  #modal .tabs{display:flex;gap:4px;padding:8px 14px 0;background:var(--fw-dark);overflow-x:auto;}
+  #modal .tabs button{background:none;border:none;color:var(--cream);opacity:.65;padding:8px 12px;font:600 .8rem var(--sans);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;}
+  #modal .tabs button.on{opacity:1;border-bottom-color:var(--sand);}
+  #modal .mb{flex:1;overflow:auto;padding:14px;} #modal iframe{width:100%;height:100%;border:none;background:#fff;border-radius:var(--r);}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--sand);color:var(--ink);padding:9px 16px;border-radius:20px;font:600 .82rem var(--sans);z-index:300;display:none;max-width:90%;}
+  #toast.err{background:#f0b6a4;}
+  .sugg{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:.82rem;}
+  .sugg:first-child{border-top:none;} .sugg .v{word-break:break-all;}
+  @media(max-width:600px){main{padding:12px;} .card{padding:13px;}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Course Guide Studio<small>Find &rarr; verify &rarr; measure &rarr; generate with Claude</small></div>
+  <nav>
+    <button data-view="find" class="on">1 Find</button>
+    <button data-view="verify">2 Verify</button>
+    <button data-view="gen">3 Generate</button>
+    <button data-view="queue">Claude queue<span class="pill" id="qCount" hidden>0</span></button>
+    <button data-view="set">Playbook &amp; settings</button>
+  </nav>
+</header>
+<main>
+  <section class="view" id="v-find">
+    <div class="card">
+      <h2>Find a golf course</h2>
+      <form id="findForm">
+        <div class="row"><input id="fName" placeholder="Course name" required autocomplete="off"><input id="fLoc" placeholder="City / country (optional)" autocomplete="off"></div>
+        <div class="btns"><button class="btn primary" id="fBtn">Search</button></div>
+      </form>
+      <div class="hint" id="fStatus"></div>
+      <div id="cands"></div>
+    </div>
+    <div class="card"><h3>Recent courses</h3><div id="recent" class="hint">Nothing yet.</div></div>
+  </section>
+  <section class="view" id="v-verify" hidden></section>
+  <section class="view" id="v-gen" hidden></section>
+  <section class="view" id="v-queue" hidden></section>
+  <section class="view" id="v-set" hidden></section>
+</main>
+<div id="modal"><div class="mh"><h3 id="mTitle"></h3><button class="btn sm" id="mClose">Close</button></div><div class="tabs" id="mTabs"></div><div class="mb" id="mBody"></div></div>
+<div id="toast"></div>
+
+<script>
+/* ==CORE-START== */
+/* Pure geometry + maths (no DOM). All geometry is done in a local planar frame, in metres. */
+const R_EARTH = 6371008.8, YD_PER_M = 1.0936133, M_PER_YD = 1 / YD_PER_M;
+
+function makeProj(lat0, lon0){
+  const k = Math.PI / 180, cosL = Math.cos(lat0 * k);
+  return {
+    lat0, lon0,
+    toXY: (lon, lat) => [(lon - lon0) * k * R_EARTH * cosL, (lat - lat0) * k * R_EARTH],
+    toLL: (x, y) => [lon0 + x / (k * R_EARTH * cosL), lat0 + y / (k * R_EARTH)]   // returns [lon, lat]
+  };
+}
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function polyCentroid(ring){
+  let a = 0, cx = 0, cy = 0; const n = ring.length;
+  for(let i = 0; i < n; i++){
+    const p = ring[i], q = ring[(i + 1) % n], f = p[0] * q[1] - q[0] * p[1];
+    a += f; cx += (p[0] + q[0]) * f; cy += (p[1] + q[1]) * f;
+  }
+  if(Math.abs(a) < 1e-9){ let sx = 0, sy = 0; ring.forEach(p => { sx += p[0]; sy += p[1]; }); return [sx / n, sy / n]; }
+  return [cx / (3 * a), cy / (3 * a)];
+}
+function pip(pt, ring){
+  let inside = false;
+  for(let i = 0, j = ring.length - 1; i < ring.length; j = i++){
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if(((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function nearestOnSeg(p, a, b){
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const q = [a[0] + t * dx, a[1] + t * dy];
+  return {pt: q, t, d: dist(p, q)};
+}
+function nearestOnPoly(p, ring){
+  let best = null;
+  for(let i = 0; i < ring.length; i++){
+    const r = nearestOnSeg(p, ring[i], ring[(i + 1) % ring.length]);
+    if(!best || r.d < best.d) best = r;
+  }
+  return best;
+}
+const distToPoly = (p, ring) => pip(p, ring) ? 0 : nearestOnPoly(p, ring).d;
+
+/* Segment AB vs CD. Returns fraction t along AB (0..1) or null. */
+function segInter(A, B, C, D){
+  const rx = B[0] - A[0], ry = B[1] - A[1], sx = D[0] - C[0], sy = D[1] - C[1];
+  const den = rx * sy - ry * sx;
+  if(Math.abs(den) < 1e-12) return null;
+  const qx = C[0] - A[0], qy = C[1] - A[1];
+  const t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+  return (t >= 0 && t <= 1 && u >= 0 && u < 1) ? t : null;
+}
+function densify(ring, step){
+  const out = [];
+  for(let i = 0; i < ring.length; i++){
+    const a = ring[i], b = ring[(i + 1) % ring.length], n = Math.max(1, Math.ceil(dist(a, b) / step));
+    for(let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  }
+  return out;
+}
+
+/* Polyline helpers (a hole's centreline) */
+function lineInfo(pts){
+  const cum = [0];
+  for(let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  return {pts, cum, len: cum[cum.length - 1]};
+}
+function pointAt(L, s){
+  s = Math.max(0, Math.min(L.len, s));
+  let i = 1;
+  while(i < L.cum.length - 1 && L.cum[i] < s) i++;
+  const a = L.pts[i - 1], b = L.pts[i], seg = (L.cum[i] - L.cum[i - 1]) || 1, t = (s - L.cum[i - 1]) / seg;
+  return {pt: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], dir: [(b[0] - a[0]) / seg, (b[1] - a[1]) / seg]};
+}
+function dirAt(L, s){
+  const a = pointAt(L, s - 8).pt, b = pointAt(L, s + 8).pt;
+  const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1;
+  return [dx / m, dy / m];
+}
+function projectOnLine(L, p){
+  let best = null;
+  for(let i = 1; i < L.pts.length; i++){
+    const r = nearestOnSeg(p, L.pts[i - 1], L.pts[i]);
+    if(!best || r.d < best.d) best = {d: r.d, s: L.cum[i - 1] + r.t * (L.cum[i] - L.cum[i - 1]), pt: r.pt, i};
+  }
+  const a = L.pts[best.i - 1], b = L.pts[best.i];
+  best.side = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) > 0 ? 'L' : 'R';
+  return best;
+}
+function sampleLine(L, step){
+  const out = [];
+  for(let s = 0; s < L.len; s += step) out.push(pointAt(L, s).pt);
+  out.push(pointAt(L, L.len).pt);
+  return out;
+}
+/* Point on the centreline whose STRAIGHT-LINE distance from `origin` reaches d (rangefinder style). */
+function ptAtRange(L, origin, d, sFrom, dir){
+  const step = 0.5;
+  let prevS = sFrom, prevD = dist(origin, pointAt(L, sFrom).pt);
+  for(let k = 1; ; k++){
+    let s = sFrom + dir * step * k;
+    const last = (s > L.len || s < 0);
+    if(last) s = Math.max(0, Math.min(L.len, s));
+    const dd = dist(origin, pointAt(L, s).pt);
+    if(dd >= d){
+      const t = (d - prevD) / ((dd - prevD) || 1), ss = prevS + t * (s - prevS);
+      return {s: ss, pt: pointAt(L, ss).pt};
+    }
+    if(last) return null;
+    prevS = s; prevD = dd;
+  }
+}
+
+/* Fairway width across the centreline at distance s along it. */
+function widthAt(L, s, fairways, half){
+  half = half || 90;
+  const P = pointAt(L, s).pt, dir = dirAt(L, s), n = [-dir[1], dir[0]];   // n = left normal
+  const A = [P[0] - n[0] * half, P[1] - n[1] * half], B = [P[0] + n[0] * half, P[1] + n[1] * half];
+  let best = null;
+  for(const ring of fairways){
+    const ts = [];
+    for(let i = 0; i < ring.length; i++){
+      const t = segInter(A, B, ring[i], ring[(i + 1) % ring.length]);
+      if(t !== null) ts.push(t * 2 * half - half);
+    }
+    ts.sort((x, y) => x - y);
+    const list = ts.slice(), startTrunc = pip(A, ring);
+    let endTrunc = false;
+    if(startTrunc) list.unshift(-half);
+    if(list.length % 2 === 1){ list.push(half); endTrunc = true; }
+    for(let k = 0; k + 1 < list.length; k += 2){
+      const lo = list[k], hi = list[k + 1], contains = lo <= 0 && hi >= 0;
+      const gap = contains ? 0 : Math.min(Math.abs(lo), Math.abs(hi));
+      const trunc = (k === 0 && startTrunc) || (k + 2 >= list.length && endTrunc);
+      if(!best || gap < best.gap - 1e-9 || (Math.abs(gap - best.gap) <= 1e-9 && (hi - lo) > (best.hi - best.lo))) best = {lo, hi, gap, trunc};
+    }
+  }
+  if(!best || best.gap > 20) return {pt: P, width: null};
+  return {
+    pt: P, width: best.hi - best.lo, offset: best.gap > 0, truncated: best.trunc,
+    left: [P[0] + n[0] * best.hi, P[1] + n[1] * best.hi], right: [P[0] + n[0] * best.lo, P[1] + n[1] * best.lo]
+  };
+}
+
+/* Green frame: v-axis = direction of approach (player at the bottom), u-axis = to the player's right. */
+function makeFrame(ring, a){
+  const c = polyCentroid(ring), ux = [a[1], -a[0]];
+  const toUV = p => { const dx = p[0] - c[0], dy = p[1] - c[1]; return [dx * ux[0] + dy * ux[1], dx * a[0] + dy * a[1]]; };
+  const toWorld = (u, v) => [c[0] + u * ux[0] + v * a[0], c[1] + u * ux[1] + v * a[1]];
+  let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
+  for(const p of ring){ const q = toUV(p); if(q[0] < umin) umin = q[0]; if(q[0] > umax) umax = q[0]; if(q[1] < vmin) vmin = q[1]; if(q[1] > vmax) vmax = q[1]; }
+  const exit = dv => {
+    let best = 0; const B = [c[0] + dv[0] * 150, c[1] + dv[1] * 150];
+    for(let i = 0; i < ring.length; i++){
+      const t = segInter(c, B, ring[i], ring[(i + 1) % ring.length]);
+      if(t !== null && t * 150 > best) best = t * 150;
+    }
+    return best;
+  };
+  let tf = exit([-a[0], -a[1]]), tb = exit(a);
+  if(!tf) tf = -vmin; if(!tb) tb = vmax;
+  return {
+    c, a, ux, toUV, toWorld, umin, umax, vmin, vmax, depth: vmax - vmin, width: umax - umin,
+    front: [c[0] - a[0] * tf, c[1] - a[1] * tf], back: [c[0] + a[0] * tb, c[1] + a[1] * tb]
+  };
+}
+function approachDir(L, greenRing){
+  const c = polyCentroid(greenRing), back = pointAt(L, Math.max(0, L.len - 35)).pt;
+  const a = [c[0] - back[0], c[1] - back[1]], m = Math.hypot(a[0], a[1]);
+  return m < 1 ? pointAt(L, L.len).dir : [a[0] / m, a[1] / m];
+}
+
+/* ---- Assemble holes from raw Overpass elements (out geom) ---- */
+function xyList(proj, geom){
+  const out = [];
+  for(const g of geom){
+    const p = proj.toXY(g.lon, g.lat), l = out[out.length - 1];
+    if(!l || Math.abs(l[0] - p[0]) > 1e-6 || Math.abs(l[1] - p[1]) > 1e-6) out.push(p);
+  }
+  return out;
+}
+function ringFrom(proj, geom){
+  const r = xyList(proj, geom);
+  if(r.length > 1){ const f = r[0], l = r[r.length - 1]; if(Math.abs(f[0] - l[0]) < 1e-6 && Math.abs(f[1] - l[1]) < 1e-6) r.pop(); }
+  return r.length >= 3 ? r : null;
+}
+function elRings(proj, el){
+  if(el.type === 'way' && el.geometry){ const r = ringFrom(proj, el.geometry); return r ? [r] : []; }
+  if(el.type === 'relation' && el.members) return el.members.filter(m => m.role === 'outer' && m.geometry).map(m => ringFrom(proj, m.geometry)).filter(Boolean);
+  return [];
+}
+function cap(s){ s = String(s || '').split(';')[0].trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+
+function assembleHoles(els, proj){
+  const feats = {tee: [], green: [], fairway: [], bunker: [], water: []}, holeWays = [];
+  for(const el of els){
+    const t = el.tags || {}, g = t.golf;
+    if(el.type === 'way' && g === 'hole' && el.geometry && el.geometry.length >= 2){ holeWays.push(el); continue; }
+    let kind = null;
+    if(g === 'tee') kind = 'tee'; else if(g === 'green') kind = 'green'; else if(g === 'fairway') kind = 'fairway'; else if(g === 'bunker') kind = 'bunker';
+    else if(g === 'water_hazard' || g === 'lateral_water_hazard' || t.natural === 'water') kind = 'water';
+    if(!kind) continue;
+    if(el.type === 'node'){ if(kind === 'tee') feats.tee.push({tags: t, center: proj.toXY(el.lon, el.lat), ring: null}); continue; }
+    for(const ring of elRings(proj, el)) feats[kind].push({tags: t, ring, center: polyCentroid(ring)});
+  }
+
+  const holes = [];
+  holeWays.forEach(w => {
+    const line = xyList(proj, w.geometry);
+    if(line.length < 2) return;
+    holes.push({ref: parseInt(w.tags.ref, 10), par: parseInt(w.tags.par, 10) || null, hcp: parseInt(w.tags.handicap, 10) || null, line, osmId: w.id, notes: []});
+  });
+  if(!holes.length){   // fallback: pair loose features that share a ref number (straight tee->green lines)
+    const byRef = {};
+    ['tee', 'green'].forEach(k => feats[k].forEach(f => {
+      const r = parseInt(f.tags.ref, 10); if(!r) return;
+      (byRef[r] = byRef[r] || {tee: [], green: []})[k].push(f);
+    }));
+    Object.keys(byRef).forEach(r => {
+      const g = byRef[r]; if(!g.green.length || !g.tee.length) return;
+      const gc = g.green[0].center, t = g.tee.slice().sort((a, b) => dist(b.center, gc) - dist(a.center, gc))[0].center;
+      holes.push({ref: +r, par: null, hcp: null, line: [t, gc], osmId: null, notes: ['No hole line mapped in OSM \u2014 straight tee-to-green line used.']});
+    });
+  }
+
+  holes.forEach(h => {
+    const a = h.line[0], b = h.line[h.line.length - 1];
+    if(feats.green.length){
+      const da = Math.min(...feats.green.map(g => distToPoly(a, g.ring))), db = Math.min(...feats.green.map(g => distToPoly(b, g.ring)));
+      if(da < db) h.line.reverse();
+    } else if(feats.tee.length){
+      const da = Math.min(...feats.tee.map(t => dist(a, t.center))), db = Math.min(...feats.tee.map(t => dist(b, t.center)));
+      if(db < da) h.line.reverse();
+    }
+    h.L = lineInfo(h.line); h.samples = sampleLine(h.L, 4);
+    h.green = null; h.tees = []; h.fairways = []; h.hazards = [];
+    const end = h.line[h.line.length - 1]; let best = null;
+    feats.green.forEach(g => { const d = distToPoly(end, g.ring); if(d <= 35 && (!best || d < best.d)) best = {g, d}; });
+    if(best) h.green = best.g.ring;
+  });
+
+  feats.tee.forEach(t => {
+    let best = null;
+    holes.forEach(h => {
+      const p = projectOnLine(h.L, t.center);
+      if(p.s <= 150 && p.d <= 70){ const score = p.d + p.s * 0.05; if(!best || score < best.score) best = {h, score}; }
+    });
+    if(best) best.h.tees.push(t);
+  });
+  feats.fairway.forEach(f => holes.forEach(h => {
+    let c = 0; for(const p of h.samples) if(pip(p, f.ring)) c++;
+    if(c >= 3) h.fairways.push(f.ring);
+  }));
+  feats.bunker.forEach(f => {
+    const hz = {kind: 'bunker', ring: f.ring, centroid: f.center, dens: densify(f.ring, 2)};
+    let best = null;
+    holes.forEach(h => {
+      const o = projectOnLine(h.L, f.center), nearGreen = h.green && distToPoly(f.center, h.green) <= 25;
+      if((o.d <= 45 && o.s >= -20 && o.s <= h.L.len + 40) || nearGreen){
+        const d = nearGreen ? Math.min(o.d, 20) : o.d;
+        if(!best || d < best.d) best = {h, d};
+      }
+    });
+    if(best) best.h.hazards.push(hz);
+  });
+  feats.water.forEach(f => holes.forEach(h => {
+    let md = Infinity;
+    for(const p of h.samples){ const d = distToPoly(p, f.ring); if(d < md) md = d; if(md === 0) break; }
+    if(md > 35) return;
+    const dens = densify(f.ring, 4).filter(v => { for(const p of h.samples) if(dist(p, v) <= 70) return true; return false; });
+    if(dens.length) h.hazards.push({kind: 'water', ring: f.ring, centroid: f.center, dens});
+  }));
+
+  holes.forEach((h, idx) => {
+    const gc = h.green ? polyCentroid(h.green) : h.line[h.line.length - 1];
+    let tees = h.tees.map(t => ({name: cap(t.tags.tee || t.tags.colour || t.tags.name), center: t.center, ring: t.ring, len: dist(t.center, gc)}));
+    tees.sort((a, b) => b.len - a.len);
+    tees.forEach((t, i) => { if(!t.name) t.name = 'Tee ' + (i + 1); });
+    const missing = [];
+    if(!tees.length){
+      tees = [{name: 'Line start', center: h.line[0], ring: null, len: dist(h.line[0], gc), implied: true}];
+      missing.push('tee box');
+    }
+    h.tees = tees;
+    if(!h.green) missing.push('green');
+    if(!h.fairways.length) missing.push('fairway');
+    h.missing = missing; h.status = missing.length ? 'review' : 'ok';
+    h.id = 'h' + (h.osmId || idx);
+    h.label = isFinite(h.ref) ? String(h.ref) : '?';
+  });
+  holes.sort((a, b) => (isFinite(a.ref) ? a.ref : 999) - (isFinite(b.ref) ? b.ref : 999));
+  const seen = {}; holes.forEach(h => { seen[h.label] = (seen[h.label] || 0) + 1; });
+  const idxs = {}; holes.forEach(h => { if(seen[h.label] > 1){ idxs[h.label] = (idxs[h.label] || 0) + 1; h.label += String.fromCharCode(96 + idxs[h.label]); } });
+  return holes;
+}
+
+/* ---- Per-tee measurements ---- */
+function measureHole(h, teeIdx){
+  const L = h.L, tee = h.tees[Math.min(teeIdx, h.tees.length - 1)].center;
+  const out = {tee, hazards: [], teeMarks: [], greenMarks: [], fifty: [], frame: null};
+  const s0 = projectOnLine(L, tee).s;
+  out.alongYd = (L.len - s0 + (s0 < 0.01 ? dist(tee, L.pts[0]) : 0)) * YD_PER_M;   // tee set back behind the line's first point still counts
+  let gf = null;
+  if(h.green){
+    gf = makeFrame(h.green, approachDir(L, h.green)); out.frame = gf;
+    out.toFrontYd = dist(tee, gf.front) * YD_PER_M; out.toCenterYd = dist(tee, gf.c) * YD_PER_M; out.toBackYd = dist(tee, gf.back) * YD_PER_M;
+    out.greenDepthYd = gf.depth * YD_PER_M; out.greenWidthYd = gf.width * YD_PER_M;
+  }
+  const limit = gf ? dist(tee, gf.front) : (L.len - s0) * 0.98;
+  const station = (d, from, sFrom, dir) => {
+    const r = ptAtRange(L, from, d * M_PER_YD, sFrom, dir);
+    if(!r) return null;
+    return Object.assign({s: r.s}, widthAt(L, r.s, h.fairways));
+  };
+  for(const d of [200, 250, 275, 300]){
+    if(d * M_PER_YD >= limit - 3){ out.teeMarks.push({yd: d, out: true}); continue; }
+    const st = station(d, tee, s0, +1);
+    out.teeMarks.push(st ? Object.assign({yd: d}, st) : {yd: d, out: true});
+  }
+  for(let d = 50; d * M_PER_YD < limit - 8; d += 50){
+    const st = station(d, tee, s0, +1);
+    out.fifty.push(st ? Object.assign({yd: d}, st) : {yd: d, width: null});
+  }
+  if(gf) for(const d of [250, 200, 150, 100, 50]){
+    const st = station(d, gf.front, L.len, -1);
+    out.greenMarks.push(st && st.s >= s0 + 5 ? Object.assign({yd: d}, st) : {yd: d, out: true});
+  }
+  for(const hz of h.hazards){
+    let fr = Infinity, bk = 0, nearLine = null, nl = Infinity;
+    for(const v of hz.dens){
+      const d = dist(tee, v); if(d < fr) fr = d; if(d > bk) bk = d;
+      if(hz.kind === 'water'){ const pd = projectOnLine(L, v).d; if(pd < nl){ nl = pd; nearLine = v; } }
+    }
+    if(bk < 10) continue;
+    const rep = hz.kind === 'water' ? nearLine : hz.centroid, pr = projectOnLine(L, rep);
+    let nearTee = hz.dens[0], nd = Infinity;
+    for(const v of hz.dens){ const d = dist(tee, v); if(d < nd){ nd = d; nearTee = v; } }
+    out.hazards.push({
+      kind: hz.kind, side: pr.side, offsetYd: pr.d * YD_PER_M, frontYd: fr * YD_PER_M, backYd: bk * YD_PER_M,
+      toGreenYd: gf ? dist(hz.centroid, gf.front) * YD_PER_M : null,
+      greenside: !!(h.green && distToPoly(hz.centroid, h.green) <= 25), rep, nearTee, ring: hz.ring
+    });
+  }
+  out.hazards.sort((a, b) => a.frontYd - b.frontYd);
+  return out;
+}
+
+/* ---- Green elevation field + heat-map maths ---- */
+function fitPlane(pts){
+  const n = pts.length; let mx = 0, my = 0, mh = 0;
+  pts.forEach(p => { mx += p.x; my += p.y; mh += p.h; }); mx /= n; my /= n; mh /= n;
+  let sxx = 0, sxy = 0, syy = 0, sxh = 0, syh = 0;
+  pts.forEach(p => { const dx = p.x - mx, dy = p.y - my, dh = p.h - mh; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; sxh += dx * dh; syh += dy * dh; });
+  const det = sxx * syy - sxy * sxy, flat = {a: 0, b: 0, mx, my, mh};
+  if(n < 3 || !(sxx * syy > 0) || Math.abs(det) < 1e-6 * sxx * syy) return flat;
+  return {a: (sxh * syy - syh * sxy) / det, b: (syh * sxx - sxh * sxy) / det, mx, my, mh};
+}
+const planeAt = (pl, x, y) => pl.mh + pl.a * (x - pl.mx) + pl.b * (y - pl.my);
+/* Overall tilt (least-squares plane) + softened inverse-distance interpolation of what's left over. */
+function buildField(pts){
+  const plane = fitPlane(pts), res = pts.map(p => ({x: p.x, y: p.y, r: p.h - planeAt(plane, p.x, p.y)})), eps2 = 1.5;
+  const f = (x, y) => {
+    let sw = 0, sr = 0;
+    for(const q of res){ const w = 1 / ((x - q.x) * (x - q.x) + (y - q.y) * (y - q.y) + eps2); sw += w; sr += w * q.r; }
+    return planeAt(plane, x, y) + sr / sw;
+  };
+  return {f, plane};
+}
+function boxBlur(g, W, H, passes){
+  for(let p = 0; p < passes; p++){
+    const src = Float32Array.from(g);
+    for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){
+      const k = j * W + i; if(isNaN(src[k])) continue;
+      let s = 0, n = 0;
+      for(let dj = -1; dj <= 1; dj++) for(let di = -1; di <= 1; di++){
+        const ii = i + di, jj = j + dj; if(ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+        const v = src[jj * W + ii]; if(!isNaN(v)){ s += v; n++; }
+      }
+      g[k] = s / n;
+    }
+  }
+}
+function sampleGreenGrid(frame, ring, fieldFn, maxPx, pad){
+  const umin = frame.umin - pad, umax = frame.umax + pad, vmin = frame.vmin - pad, vmax = frame.vmax + pad;
+  const s = Math.max(umax - umin, vmax - vmin) / maxPx, W = Math.max(2, Math.ceil((umax - umin) / s)), H = Math.max(2, Math.ceil((vmax - vmin) / s));
+  const ringUV = ring.map(frame.toUV), grid = new Float32Array(W * H).fill(NaN);
+  for(let j = 0; j < H; j++){
+    const v = vmax - (j + 0.5) * s;
+    for(let i = 0; i < W; i++){
+      const u = umin + (i + 0.5) * s;
+      if(pip([u, v], ringUV)){ const w = frame.toWorld(u, v); grid[j * W + i] = fieldFn(w[0], w[1]); }
+    }
+  }
+  boxBlur(grid, W, H, 3);
+  let hmin = Infinity, hmax = -Infinity, imin = -1, imax = -1;
+  for(let k = 0; k < grid.length; k++){
+    const v = grid[k]; if(isNaN(v)) continue;
+    if(v < hmin){ hmin = v; imin = k; } if(v > hmax){ hmax = v; imax = k; }
+  }
+  return {grid, W, H, s, umin, umax, vmin, vmax, hmin, hmax, imin, imax, ringUV};
+}
+function contourSegments(grid, W, H, level){
+  const segs = [], v = (i, j) => grid[j * W + i], lerp = (a, b) => (level - a) / (b - a);
+  for(let j = 0; j < H - 1; j++) for(let i = 0; i < W - 1; i++){
+    const a = v(i, j), b = v(i + 1, j), c = v(i + 1, j + 1), d = v(i, j + 1);
+    if(isNaN(a) || isNaN(b) || isNaN(c) || isNaN(d)) continue;
+    const idx = (a > level ? 8 : 0) | (b > level ? 4 : 0) | (c > level ? 2 : 0) | (d > level ? 1 : 0);
+    if(idx === 0 || idx === 15) continue;
+    const top = [i + lerp(a, b), j], right = [i + 1, j + lerp(b, c)], bottom = [i + lerp(d, c), j + 1], left = [i, j + lerp(a, d)];
+    switch(idx){
+      case 1: case 14: segs.push([left, bottom]); break;
+      case 2: case 13: segs.push([bottom, right]); break;
+      case 3: case 12: segs.push([left, right]); break;
+      case 4: case 11: segs.push([top, right]); break;
+      case 5: segs.push([top, right], [left, bottom]); break;
+      case 6: case 9: segs.push([top, bottom]); break;
+      case 7: case 8: segs.push([left, top]); break;
+      case 10: segs.push([left, top], [bottom, right]); break;
+    }
+  }
+  return segs;
+}
+function niceStep(range){
+  const steps = [0.0025, 0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.5, 1, 2];
+  for(const s of steps) if(range / s <= 9) return s;
+  return 5;
+}
+const RAMP = [[0, [32, 52, 255]], [0.18, [0, 150, 255]], [0.36, [0, 215, 175]], [0.5, [90, 225, 70]], [0.66, [245, 230, 40]], [0.82, [255, 140, 20]], [1, [225, 20, 30]]];
+function rampColor(t){
+  t = Math.max(0, Math.min(1, t));
+  for(let i = 1; i < RAMP.length; i++){
+    if(t <= RAMP[i][0]){
+      const a = RAMP[i - 1], b = RAMP[i], f = (t - a[0]) / (b[0] - a[0]);
+      return [a[1][0] + (b[1][0] - a[1][0]) * f, a[1][1] + (b[1][1] - a[1][1]) * f, a[1][2] + (b[1][2] - a[1][2]) * f];
+    }
+  }
+  return RAMP[RAMP.length - 1][1];
+}
+function tiltInfo(plane, frame){
+  const dx = -plane.a, dy = -plane.b;   // downhill direction (world)
+  return {slopePct: Math.hypot(dx, dy) * 100, alongPct: (dx * frame.a[0] + dy * frame.a[1]) * 100, acrossPct: (dx * frame.ux[0] + dy * frame.ux[1]) * 100};
+}
+/* ==CORE-END== */
+</script>
+
+<script>
+/* ==LOGIC-START== */
+/* Pure logic: prompts, parsing, queue runner, measuring summary, SVG schematic, booklet. No DOM access. */
+const SEARCH_TOOL_TYPE = 'web_search_20250305';
+const MODELS = [
+  ['claude-sonnet-5-5', 'Sonnet 5.5 — fast and strong (default)'],
+  ['claude-opus-5-5', 'Opus 5.5 — deeper, slower'],
+  ['claude-fable-5-2', 'Fable 5.2 — top tier'],
+  ['claude-haiku-5-5', 'Haiku 5.5 — cheapest (good for pre-flight)']
+];
+
+const DEFAULT_PLAYBOOK = `You are a senior yardage-book editor and course-strategy writer. You combine the skills of a tour caddie, a course-rating panel member and a golf-guide editor. You are building a hole-by-hole course guide for the golf course described in the job. A separate app has already measured the course geometry from OpenStreetMap; you supply the research, the judgement and the writing.
+
+## 1. Non-negotiables
+1. Truth over completeness. Every factual claim (par, stroke index, yardage, rating, slope, architect, opening year, grass, local rules) must come from a source you actually retrieved this session or from the job's dossier / measured data. If you cannot find it, output null and add an entry to open_questions. Never fill a gap with a plausible guess.
+2. Measured data is the only source for geometry-derived distances (carries, hazard fronts and backs, distances to the green, fairway widths, green size). Quote them exactly as supplied, in the unit supplied, and say which tee they refer to. Never compute your own hazard distances, never estimate widths from descriptions, and never invent distances for features that are not in the measured data.
+3. Official scorecard figures (par, stroke index, yardage per tee) come from the course's own scorecard. Where the scorecard and the measured playing length differ by more than 4% for a hole and tee, keep the scorecard figure and list the hole in discrepancies. OSM centrelines are drawn by volunteers and can be short or long: do not "correct" the scorecard to match them.
+4. Original writing only. Paraphrase; do not copy sentences from the course website, reviews or guide books. Facts are free to use; prose is not.
+5. Separate fact from advice. Facts carry a source. Advice (strategy) must be justified by measured geometry or a sourced description, and phrased as advice.
+
+## 2. Source hierarchy
+1) the course's official site and official scorecard PDFs; 2) the national or regional golf federation course database (USGA, R&A, Golf Australia, EGA and so on); 3) the architect's or operator's pages; 4) established golf directories; 5) press and reviews (colour only, never for numbers). If sources disagree, prefer the higher tier, record the conflict in discrepancies, and do not average.
+
+## 3. Research checklist (do this before writing)
+- Confirm the course identity and website from the dossier. If the website is marked unverified, confirm it is the right club (name and location match) before relying on it.
+- Find: the scorecard (tee names and colours, rating, slope, par and yardage per hole, stroke index), number of holes, architect, opened and redesigned dates, turf (greens, fairways, rough), access (public, private, resort), local rules, seasonal or overseeding notes, signature holes.
+- Note anything that changes how the course plays: elevation change, prevailing wind, wind-exposed holes, desert or waste areas, penalty-area rules, cart-path-only rules.
+- Record every URL you used in sources, with what it was used for.
+
+## 4. Writing method for each hole (what a good yardage book says)
+Write like a caddie talking to the player on the tee: concrete, calm, short. 45 to 75 words per hole across the fields below, plus a tip of at most 18 words.
+- tee: the target line and landing zone; which hazards bite and at what distance (from the measured data, naming the tee); where the fairway is narrowest and how wide it is there; the sensible club or shape for a typical player; the preferred miss.
+- approach: how the second shot is set up; a layup number only when the measured data supports one (for example, leave yourself X to the front); front-to-back depth and what that means for club choice; greenside hazards and which side is safe.
+- green: size from the measured depth and width; shape only if visible in the data or a source; do not describe slopes, tiers or speed unless a source says so.
+- miss: the one safest bail-out side and the one place not to go.
+- tip: the single most useful sentence on the hole.
+Style: plain verbs, no cliches ("stern test", "risk/reward", "a hole of two halves"), no superlatives you cannot back, no repeating the same sentence pattern across holes, vary the openings. Par 3s focus on club and green; par 5s on the layup and the second-shot decision. If a hole's data is incomplete (status review), say less, and say what is missing.
+
+## 5. Handling uncertainty
+Anything unverified goes in open_questions with a precise question the user can answer in one line (for example "Which tee do you want as the primary for carries?"). Set blocking true only if the guide would be misleading without the answer. Never ask for something already in the dossier. If you cannot browse, say so in limitations and write the guide from the dossier and measured data only.
+
+## 6. Quality gate (check silently before you answer)
+Every hole present • par and stroke index only where sourced • every number traceable to measured data or a source • no hazard distance for a tee that has none • no copied prose • word counts respected • JSON valid and matching the contract exactly • nothing outside the requested tags.`;
+
+const PREFLIGHT_SYSTEM = `You are a careful research assistant verifying a golf course's basic details before a guide is built. Use web search. Confirm that the course in the dossier exists at the stated location, then find or verify its official website, phone, address, number of holes, architect, opening year, access (public, private or resort), and the URL of its official scorecard if one is online. Prefer the course's own site, then the national golf federation database. Do not guess: if you cannot confirm a value, return an empty string for it. Return only the tagged JSON requested.`;
+
+const BUILD_CONTRACT = `Return ONLY this block (no prose before or after it):
+<guide_json>
+{
+ "schema": "cgs.guide.v1",
+ "course": {"name": "", "location": "", "website": "", "architect": null, "opened": null, "holes": 18, "par": null, "access": null, "turf": {"greens": null, "fairways": null}, "summary": "2-3 sentence overview in your own words"},
+ "scorecard": {"source_url": null, "unit": "yd or m (as printed on the scorecard)", "confidence": "high|medium|low", "tees": [{"name": "", "colour": null, "rating": null, "slope": null, "par": null, "total": null}]},
+ "holes": [{"number": 1, "par": 4, "stroke_index": null, "nickname": null, "official": {"<tee name>": 412}, "strategy": {"tee": "", "approach": "", "green": "", "miss": "", "tip": ""}, "sources": ["url"], "confidence": "high|medium|low", "flags": []}],
+ "local_rules": [],
+ "sources": [{"title": "", "url": "", "used_for": ""}],
+ "discrepancies": [{"hole": 1, "field": "yardage", "tee": "", "scorecard": null, "measured": null, "note": ""}],
+ "open_questions": [{"id": "q1", "question": "", "why": "", "blocking": false}],
+ "limitations": []
+}
+</guide_json>
+Rules: one entry in holes for every hole in the measured data, using the same hole label (a number, or a string such as "10a"); use null for anything unknown; official yardages are as printed on the scorecard (state the unit in scorecard.unit); do not output tables of measured numbers (the app prints them); any number in your prose must match the measured data exactly, in the stated unit.`;
+
+const MEASURE_LEGEND = 'Legend: along = playing length along the mapped centreline from that tee; front/centre/back = straight-line distance from that tee to the front, centre and back of the green; hz[tee] lists hazards for that tee: k = bunker or water, s = side (L or R looking from tee to green), off = how far off the centreline, f/b = straight-line distance tee to near/far edge, g = hazard centre to front of green, gs = 1 if greenside; green = max depth and width of the green; fw = fairway width at N units from the tee; fwG = fairway width N units back from the front of the green. Holes with status "review" are missing the listed features.';
+
+/* ---- helpers ---- */
+const U_FACTOR = {yd: 1, m: 0.9144};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const todayStr = () => new Date().toISOString().slice(0, 10);
+function extractTagged(text, tag){
+  const a = text.indexOf('<' + tag + '>'); if(a < 0) return null;
+  const b = text.indexOf('</' + tag + '>', a); return (b < 0 ? text.slice(a + tag.length + 2) : text.slice(a + tag.length + 2, b)).trim();
+}
+function parseJSONLoose(s){
+  if(!s) return null;
+  s = s.replace(/^```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if(a < 0 || b <= a) return null;
+  try{ return JSON.parse(s.slice(a, b + 1)); }catch(e){ return null; }
+}
+function normUrl(v){ v = (v || '').trim(); if(!v) return ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v; }
+
+/* ---- dossier ---- */
+function dossierFor(fields){
+  const out = {};
+  Object.keys(fields).forEach(k => {
+    const f = fields[k]; if(!f.value) return;
+    out[k] = {label: f.label, value: f.value, source: f.source, verified_by_user: !!f.verified};
+  });
+  return out;
+}
+function buildFields(cand, course){
+  const t = Object.assign({}, cand.tags || {}, course.tags || {}), F = {};
+  const add = (key, label, value, source, kind) => { F[key] = {label, value: value || '', source: value ? source : '—', verified: false, kind: kind || 'text'}; };
+  const a = course.tags || {};
+  const addrParts = [a['addr:housenumber'], a['addr:street'], a['addr:city'], a['addr:postcode'], a['addr:country']].filter(Boolean);
+  const wiki = t.wikipedia ? 'https://' + String(t.wikipedia).split(':')[0] + '.wikipedia.org/wiki/' + encodeURIComponent(String(t.wikipedia).split(':').slice(1).join(':').replace(/ /g, '_')) : (t.wikidata ? 'https://www.wikidata.org/wiki/' + t.wikidata : '');
+  add('name', 'Course name', course.name || cand.name, course.name ? 'OSM' : 'Nominatim');
+  add('location', 'Location (lat, lon)', course.lat.toFixed(5) + ', ' + course.lon.toFixed(5), 'OSM', 'coords');
+  add('address', 'Address', addrParts.length ? addrParts.join(', ') : (cand.display || ''), addrParts.length ? 'OSM' : 'Nominatim');
+  add('website', 'Official website', normUrl(t.website || t['contact:website'] || t.url || ''), 'OSM', 'url');
+  add('phone', 'Phone', t.phone || t['contact:phone'] || '', 'OSM', 'tel');
+  add('email', 'Email', t.email || t['contact:email'] || '', 'OSM');
+  add('hours', 'Opening hours', t.opening_hours || '', 'OSM');
+  add('operator', 'Operator / owner', t.operator || t.owner || '', 'OSM');
+  add('access', 'Access', t.access ? (t.access === 'yes' ? 'public' : t.access) : '', 'OSM');
+  add('holes', 'Number of holes', t.holes || '', 'OSM');
+  add('par', 'Course par', '', '—');
+  add('architect', 'Architect', t.architect || '', 'OSM');
+  add('opened', 'Opened', t.start_date || '', 'OSM');
+  add('wiki', 'Wikipedia / Wikidata', wiki, 'OSM', 'url');
+  return F;
+}
+
+/* ---- measured data summary for the packet ---- */
+function compactMeasure(holes){
+  const rd1 = v => Math.round(v * 10) / 10, rp = p => [rd1(p[0]), rd1(p[1])], Rn = v => v == null ? null : Math.round(v);
+  const dec = r => { if(r.length <= 400) return r.map(rp); const st = Math.ceil(r.length / 400), o = []; for(let i = 0; i < r.length; i += st) o.push(rp(r[i])); return o; };
+  return holes.map(h => {
+    const names = [], seen = {};
+    h.tees.forEach(t => { let n = t.name; if(seen[n]){ seen[n]++; n += ' (' + seen[n] + ')'; } else seen[n] = 1; names.push(n); });
+    const nT = h.tees.length, pick = nT <= 4 ? h.tees.map((_, i) => i) : [0, Math.floor((nT - 1) / 3), Math.floor(2 * (nT - 1) / 3), nT - 1];
+    const ms = h.tees.map((_, i) => measureHole(h, i)), m0 = ms[0];
+    const wmap = arr => { const o = {}; arr.forEach(s => { if(!s.out && s.width != null) o[s.yd] = Rn(s.width * YD_PER_M); }); return o; };
+    const hz = {};
+    pick.forEach(i => { hz[names[i]] = ms[i].hazards.map(z => ({k: z.kind, s: z.side, off: Rn(z.offsetYd), f: Rn(z.frontYd), b: Rn(z.backYd), g: z.toGreenYd == null ? null : Rn(z.toGreenYd), gs: z.greenside ? 1 : 0})); });
+    return {
+      number: h.label, par: h.par, hcp: h.hcp, status: h.status, missing: h.missing, notes: h.notes || [],
+      tees: h.tees.map((t, i) => ({name: names[i], along: Rn(ms[i].alongYd), front: Rn(ms[i].toFrontYd), centre: Rn(ms[i].toCenterYd), back: Rn(ms[i].toBackYd)})),
+      green: m0.frame ? {depth: Rn(m0.greenDepthYd), width: Rn(m0.greenWidthYd)} : null,
+      fw: wmap(m0.teeMarks), fwG: wmap(m0.greenMarks), hz,
+      geo: {line: h.line.map(rp), tees: h.tees.map((t, i) => ({n: names[i], c: rp(t.center), l: rd1(t.len)})), g: h.green ? h.green.map(rp) : null, f: h.fairways.map(dec),
+        hz: h.hazards.map(z => ({k: z.kind === 'water' ? 'w' : 'b', r: dec(z.ring), d: z.kind === 'water' ? z.dens.map(rp) : undefined}))}
+    };
+  });
+}
+function rehydrate(geo){
+  return {
+    L: lineInfo(geo.line), line: geo.line, green: geo.g, fairways: geo.f,
+    hazards: geo.hz.map(z => ({kind: z.k === 'w' ? 'water' : 'bunker', ring: z.r, centroid: polyCentroid(z.r), dens: z.d || densify(z.r, 2)})),
+    tees: geo.tees.map(t => ({name: t.n, center: t.c, len: t.l}))
+  };
+}
+function measuredPacket(measure, unit, primary){
+  if(!measure || !measure.holes || !measure.holes.length) return null;
+  const k = U_FACTOR[unit] || 1, cv = v => v == null ? null : Math.round(v * k), cm = o => { const r = {}; Object.keys(o || {}).forEach(x => r[x] = cv(o[x])); return r; };
+  return {
+    unit, primary_tee: primary || 'longest',
+    holes: measure.holes.map(h => ({
+      n: h.number, par: h.par, hcp: h.hcp, status: h.status, missing: h.missing,
+      tees: h.tees.map(t => ({t: t.name, along: cv(t.along), front: cv(t.front), centre: cv(t.centre), back: cv(t.back)})),
+      green: h.green ? {depth: cv(h.green.depth), width: cv(h.green.width)} : null,
+      fw: cm(h.fw), fwG: cm(h.fwG),
+      hz: Object.keys(h.hz).reduce((o, tn) => { o[tn] = h.hz[tn].map(z => ({k: z.k, s: z.s, off: cv(z.off), f: cv(z.f), b: cv(z.b), g: cv(z.g), gs: z.gs})); return o; }, {})
+    }))
+  };
+}
+
+/* ---- packets ---- */
+function buildBuildPacket(ctx){
+  const unitName = ctx.unit === 'm' ? 'metres' : 'yards', meas = measuredPacket(ctx.measure, ctx.unit, ctx.primaryTee);
+  const parts = [
+    '# JOB: BUILD COURSE GUIDE', 'Today: ' + todayStr(),
+    '## 1. Course dossier (fields marked verified_by_user:true were checked by the user)\n```json\n' + JSON.stringify(dossierFor(ctx.fields), null, 1) + '\n```',
+    meas ? '## 2. Measured geometry (from OpenStreetMap; distances in ' + unitName + ')\n' + MEASURE_LEGEND + '\n```json\n' + JSON.stringify(meas) + '\n```'
+         : '## 2. Measured geometry\nNone supplied. Do NOT state any hazard distances, widths or green sizes. Write research-only hole notes and list this as a limitation.',
+    '## 3. Options\n- Distances and prose units: ' + unitName + '\n- Primary tee for carries and strategy: ' + (ctx.primaryTee || 'the longest tee') + '\n- Reader: ' + (ctx.audience || 'all golfers') + '\n- Web research: ' + (ctx.useSearch ? 'allowed and expected' : 'not available; write from the dossier and measured data only') + (ctx.extra ? '\n- Extra instructions: ' + ctx.extra : '')
+  ];
+  if(ctx.notes) parts.push('## 4. Notes from the user\n' + ctx.notes);
+  if(ctx.prev){
+    parts.push('## 5. Revision\nThis is a revision. Below is your previous guide JSON and the user\'s answers to your open questions. Keep everything that is still correct, update only what the answers change, resolve answered questions (drop them from open_questions) and re-check affected holes.\n### User answers\n' + (ctx.answers || '(none)') + '\n### Previous guide JSON\n```json\n' + ctx.prev + '\n```');
+  }
+  parts.push('## Output contract\n' + BUILD_CONTRACT);
+  return {system: ctx.playbook || DEFAULT_PLAYBOOK, user: parts.join('\n\n')};
+}
+function buildPreflightPacket(ctx){
+  const keys = Object.keys(ctx.fields);
+  const contract = 'Return ONLY this block:\n<preflight_json>\n{"course_confirmed": true, "fields": {' + keys.map(k => '"' + k + '": {"value": "", "evidence_url": "", "confidence": "high|medium|low", "note": ""}').join(', ') + '}, "scorecard_url": "", "questions": [{"question": "", "why": ""}]}\n</preflight_json>\nOnly include fields you could confirm or fill. "questions" are things only the user can answer.';
+  return {system: PREFLIGHT_SYSTEM, user: '# JOB: VERIFY COURSE DETAILS\nToday: ' + todayStr() + '\n\n## Dossier\n```json\n' + JSON.stringify(dossierFor(ctx.fields), null, 1) + '\n```' + (ctx.notes ? '\n\n## Notes from the user\n' + ctx.notes : '') + '\n\n' + contract};
+}
+const packetText = p => '=== SYSTEM / PLAYBOOK ===\n' + p.system + '\n\n=== TASK ===\n' + p.user;
+
+/* ---- Claude API runner (injectable fetch for tests) ---- */
+async function callClaude(job, settings, fetchFn, onProgress){
+  const messages = [{role: 'user', content: job.packet.user}];
+  let useTools = job.useSearch !== false, text = '', searches = 0, usage = {in: 0, out: 0}, note = '';
+  for(let turn = 0; turn < 5; turn++){
+    const body = {model: job.model, max_tokens: 16000, system: job.packet.system, messages};
+    if(useTools) body.tools = [{type: SEARCH_TOOL_TYPE, name: 'web_search', max_uses: job.kind === 'preflight' ? 6 : 14}];
+    const res = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'content-type': 'application/json', 'x-api-key': settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'},
+      body: JSON.stringify(body)
+    });
+    let data = null; try{ data = await res.json(); }catch(e){ /* non-JSON error body */ }
+    if(!res.ok){
+      const msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+      if(useTools && res.status === 400 && /tool|web_search/i.test(msg)){ useTools = false; note = 'Ran without web search (the tool was rejected: ' + msg + ').'; continue; }
+      throw new Error(msg);
+    }
+    if(data.usage){ usage.in += data.usage.input_tokens || 0; usage.out += data.usage.output_tokens || 0; }
+    (data.content || []).forEach(b => { if(b.type === 'text') text += b.text; if(b.type === 'server_tool_use') searches++; });
+    if(onProgress) onProgress({turn, searches});
+    if(data.stop_reason === 'pause_turn'){ messages.push({role: 'assistant', content: data.content}); continue; }
+    if(data.stop_reason === 'max_tokens') note += ' Output hit the token limit, so the result may be cut off.';
+    break;
+  }
+  return {text, searches, usage, note: note.trim()};
+}
+function ingestResult(job, text){
+  const tag = job.kind === 'preflight' ? 'preflight_json' : 'guide_json';
+  const json = parseJSONLoose(extractTagged(text, tag) || text);
+  const ok = job.kind === 'preflight' ? !!(json && json.fields) : !!(json && Array.isArray(json.holes) && json.holes.length);
+  return {json, ok};
+}
+
+/* ---- flags ---- */
+function computeFlags(guide, measure){
+  const out = [];
+  if(!guide || !measure || !Array.isArray(guide.holes)) return out;
+  const su = (guide.scorecard && guide.scorecard.unit && /^m/i.test(guide.scorecard.unit)) ? 1 / 0.9144 : 1;
+  guide.holes.forEach(gh => {
+    const mh = measure.holes.find(h => h.number === String(gh.number));
+    if(!mh || !gh.official) return;
+    Object.keys(gh.official).forEach(tn => {
+      const t = mh.tees.find(x => x.name.toLowerCase() === tn.toLowerCase());
+      const off = Number(gh.official[tn]) * su;
+      if(!t || !t.along || !isFinite(off) || !off) return;
+      const pct = (t.along - off) / off * 100;
+      if(Math.abs(pct) > 4) out.push({hole: gh.number, tee: tn, scorecard: Math.round(off), measured: t.along, pct});
+    });
+  });
+  return out;
+}
+
+/* ---- hole schematic (SVG) ---- */
+function holeSVG(h, m, unit){
+  const ms = unit === 'm' ? 1 : M_PER_YD, kk = U_FACTOR[unit] || 1;
+  const tee = m.tee, tgt = m.frame ? m.frame.c : h.line[h.line.length - 1];
+  let a = [tgt[0] - tee[0], tgt[1] - tee[1]]; const mg = Math.hypot(a[0], a[1]) || 1; a = [a[0] / mg, a[1] / mg];
+  const ux = [a[1], -a[0]], T = p => [(p[0] - tee[0]) * ux[0] + (p[1] - tee[1]) * ux[1], (p[0] - tee[0]) * a[0] + (p[1] - tee[1]) * a[1]];
+  const lineT = h.line.map(T), core = lineT.slice();
+  if(h.green) h.green.forEach(p => core.push(T(p)));
+  h.fairways.forEach(r => r.forEach(p => core.push(T(p))));
+  h.tees.forEach(t => core.push(T(t.center)));
+  let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
+  core.forEach(p => { if(p[0] < umin) umin = p[0]; if(p[0] > umax) umax = p[0]; if(p[1] < vmin) vmin = p[1]; if(p[1] > vmax) vmax = p[1]; });
+  const pad = 45; umin -= pad; umax += pad; vmin -= pad; vmax += pad;
+  const du = umax - umin, dv = vmax - vmin, sc = Math.min(300 / du, 760 / dv), W = du * sc, H = dv * sc;
+  const X = u => ((u - umin) * sc).toFixed(1), Y = v => ((vmax - v) * sc).toFixed(1);
+  const path = pts => 'M' + pts.map(p => X(p[0]) + ' ' + Y(p[1])).join('L') + 'Z';
+  const pill = (x, y, txt, fill, col) => { const w = 7 * String(txt).length + 8; return `<g><rect x="${(x - w / 2).toFixed(1)}" y="${(y - 8).toFixed(1)}" width="${w}" height="15" rx="7.5" fill="${fill}" stroke="rgba(0,0,0,.45)" stroke-width=".7"/><text x="${x.toFixed(1)}" y="${(y + 3.6).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="${col}">${esc(txt)}</text></g>`; };
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="hsvg" role="img" aria-label="Hole schematic"><rect width="100%" height="100%" fill="#d6e2bd"/>`;
+  h.hazards.filter(z => z.kind === 'water').forEach(z => { s += `<path d="${path(z.ring.map(T))}" fill="#86b8e0" stroke="#5a97c8" stroke-width="1"/>`; });
+  h.fairways.forEach(r => { s += `<path d="${path(r.map(T))}" fill="#a9d19a" stroke="#86b877" stroke-width="1"/>`; });
+  h.hazards.filter(z => z.kind === 'bunker').forEach(z => { s += `<path d="${path(z.ring.map(T))}" fill="#f1e2b5" stroke="#c9a864" stroke-width="1"/>`; });
+  if(h.green) s += `<path d="${path(h.green.map(T))}" fill="#6fb27a" stroke="#3f8750" stroke-width="1.5"/>`;
+  s += `<polyline points="${lineT.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}" fill="none" stroke="#12211c" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="4 4"/>`;
+  if(m.frame){
+    const f = T(m.frame.front);
+    [250, 200, 150, 100, 50].forEach(r => {
+      s += `<circle cx="${X(f[0])}" cy="${Y(f[1])}" r="${(r * ms * sc).toFixed(1)}" fill="none" stroke="#12211c" stroke-opacity=".22" stroke-dasharray="2 3"/>`;
+      const q = ptAtRange(h.L, m.frame.front, r * ms, h.L.len, -1);
+      if(q){ const p = T(q.pt); if(p[0] > umin && p[0] < umax && p[1] > vmin && p[1] < vmax) s += pill(parseFloat(X(p[0])) + 14, parseFloat(Y(p[1])), String(r), '#f3efe2', '#12211c'); }
+    });
+  }
+  m.hazards.slice().sort((x, y) => x.offsetYd - y.offsetYd).slice(0, 14).forEach(z => {
+    const p = T(z.nearTee); if(p[0] < umin || p[0] > umax || p[1] < vmin || p[1] > vmax) return;
+    s += pill(parseFloat(X(p[0])), parseFloat(Y(p[1])), String(Math.round(z.frontYd * kk)), z.kind === 'water' ? '#4d8fd1' : '#e9c98a', z.kind === 'water' ? '#fff' : '#12211c');
+  });
+  h.tees.forEach((t, i) => { const p = T(t.center); s += `<rect x="${(parseFloat(X(p[0])) - 5).toFixed(1)}" y="${(parseFloat(Y(p[1])) - 5).toFixed(1)}" width="10" height="10" fill="#e2a33a" stroke="#12211c" stroke-width="1.2"/>`; });
+  return s + '</svg>';
+}
+
+/* ---- booklet ---- */
+function officialFor(gh, teeName){
+  if(!gh || !gh.official) return null;
+  const k = Object.keys(gh.official).find(x => x.toLowerCase() === String(teeName).toLowerCase());
+  return k ? Number(gh.official[k]) : null;
+}
+function renderBooklet(guide, measure, meta, opts){
+  opts = opts || {};
+  const unit = opts.unit || 'yd', kk = U_FACTOR[unit] || 1, ul = unit === 'm' ? 'm' : 'yd';
+  const Uv = v => (v == null || !isFinite(v)) ? '–' : Math.round(v * kk);
+  const g = guide || {}, c = g.course || {}, name = meta.name || c.name || 'Golf course';
+  const hM = (measure && measure.holes) || [], hG = Array.isArray(g.holes) ? g.holes : [];
+  const labels = Array.from(new Set(hM.map(h => h.number).concat(hG.map(h => String(h.number))))).sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || String(a).localeCompare(String(b)));
+  const sc = g.scorecard || {}, scU = (sc.unit && /^m/i.test(sc.unit)) ? 1 / 0.9144 : 1;
+  const flags = computeFlags(g, measure);
+  let html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)} — Course Guide</title><style>
+@page{size:A5;margin:8mm}*{box-sizing:border-box}body{margin:0;font:11px/1.45 Georgia,serif;color:#1c2b24;background:#e7e3d3}
+.page{page-break-after:always;padding:7mm;min-height:194mm;background:#fbf8ee;position:relative}
+@media screen{.page{max-width:580px;margin:16px auto;box-shadow:0 2px 14px rgba(0,0,0,.28);border-radius:3px}}
+.cover{background:#153228;color:#f3efe2;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:6px}
+.cover h1{font:700 30px Georgia,serif;color:#e9c98a;margin:0}.cover .sub{letter-spacing:.2em;text-transform:uppercase;font-size:10px;opacity:.8}.cover .meta{font:11px system-ui,sans-serif;opacity:.8}
+h2{font:700 18px Georgia,serif;color:#153228;margin:0 0 6px;border-bottom:2px solid #153228;padding-bottom:3px}
+h3{font:700 10px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#8a6a2a;margin:10px 0 4px}
+table{border-collapse:collapse;width:100%;font:10px/1.3 system-ui,sans-serif}th{text-align:left;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#8a6a2a;border-bottom:1px solid #b9b394;padding:2px 3px}td{padding:2px 3px;border-bottom:1px solid #e1dcc4}td.n,th.n{text-align:right}
+.hhead{display:flex;align-items:baseline;gap:10px;border-bottom:2px solid #153228;padding-bottom:3px;margin-bottom:7px}.hno{font:700 36px Georgia,serif;color:#153228;line-height:1}.hmeta{font:600 11px system-ui,sans-serif}.hnick{font-style:italic;margin-left:auto;opacity:.75}
+.hbody{display:grid;grid-template-columns:41% 1fr;gap:8px}.hsvg{width:100%;height:auto;border:1px solid #9aa98a;border-radius:3px;display:block}
+.strat{margin-top:7px;border-left:3px solid #d3a25c;padding-left:8px}.strat p{margin:3px 0}.strat b{color:#153228;font-family:system-ui,sans-serif;font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.tip{background:#f1e7c8;border-radius:3px;padding:4px 7px;margin-top:5px;font-style:italic}.warn{background:#f6d9cf;color:#7a2a18;border-radius:3px;padding:4px 7px;margin-top:5px;font:10px system-ui,sans-serif}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}.small{font:9px system-ui,sans-serif;opacity:.7;margin-top:3px}ul{margin:3px 0;padding-left:16px}li{margin:2px 0}
+</style></head><body>`;
+  html += `<section class="page cover"><div class="sub">Course Guide</div><h1>${esc(name)}</h1><div class="meta">${esc(meta.location || c.location || '')}</div><div class="meta">${esc(meta.website || c.website || '')}</div><div class="meta" style="margin-top:14px">Distances in ${unit === 'm' ? 'metres' : 'yards'} · prepared ${todayStr()}</div></section>`;
+  html += `<section class="page"><h2>The course</h2>${c.summary ? `<p>${esc(c.summary)}</p>` : ''}<table><tbody>`;
+  [['Architect', c.architect], ['Opened', c.opened], ['Holes', c.holes || hM.length || null], ['Par', c.par], ['Access', c.access], ['Greens', c.turf && c.turf.greens], ['Fairways', c.turf && c.turf.fairways]].forEach(r => { if(r[1]) html += `<tr><td><b>${r[0]}</b></td><td>${esc(r[1])}</td></tr>`; });
+  html += `</tbody></table>`;
+  if(Array.isArray(sc.tees) && sc.tees.length){
+    html += `<h3>Tees</h3><table><thead><tr><th>Tee</th><th class="n">Par</th><th class="n">Rating</th><th class="n">Slope</th><th class="n">Total (${ul})</th></tr></thead><tbody>` +
+      sc.tees.map(t => `<tr><td>${esc(t.name)}${t.colour ? ' (' + esc(t.colour) + ')' : ''}</td><td class="n">${esc(t.par == null ? '–' : t.par)}</td><td class="n">${esc(t.rating == null ? '–' : t.rating)}</td><td class="n">${esc(t.slope == null ? '–' : t.slope)}</td><td class="n">${t.total == null ? '–' : Uv(Number(t.total) * scU)}</td></tr>`).join('') + `</tbody></table>`;
+  }
+  if(Array.isArray(g.local_rules) && g.local_rules.length) html += `<h3>Local rules and notes</h3><ul>${g.local_rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+  html += `<h3>How to read this guide</h3><p class="small">Schematics are drawn from OpenStreetMap data with the tee at the bottom. Cream pills are distances to the front of the green; sand and blue pills are the distance from the primary tee to the near edge of a bunker or water. Orange squares are tee boxes. Hazard tables list front and back edges from the primary tee. Courses can change; always check local conditions.</p></section>`;
+
+  labels.forEach(lb => {
+    const gm = hM.find(h => h.number === lb), gg = hG.find(h => String(h.number) === lb) || null, st = (gg && gg.strategy) || {};
+    let ti = 0; if(gm && opts.primaryTee){ const i = gm.tees.findIndex(t => t.name === opts.primaryTee); if(i >= 0) ti = i; }
+    const tname = gm && gm.tees[ti] ? gm.tees[ti].name : '';
+    let svg = '';
+    if(gm && gm.geo){ try{ const hh = rehydrate(gm.geo); svg = holeSVG(hh, measureHole(hh, ti), unit); }catch(e){ svg = ''; } }
+    const par = (gg && gg.par) || (gm && gm.par);
+    html += `<section class="page"><div class="hhead"><div class="hno">${esc(lb)}</div><div class="hmeta">${par ? 'Par ' + esc(par) : ''}${gg && gg.stroke_index ? ' · SI ' + esc(gg.stroke_index) : (gm && gm.hcp ? ' · SI ' + esc(gm.hcp) : '')}</div>${gg && gg.nickname ? `<div class="hnick">${esc(gg.nickname)}</div>` : ''}</div><div class="hbody"><div>${svg || '<div class="small">No schematic: this hole was not measured.</div>'}</div><div>`;
+    if(gm){
+      html += `<h3 style="margin-top:0">Yardages (${ul})</h3><table><thead><tr><th>Tee</th><th class="n">Card</th><th class="n">Mapped</th></tr></thead><tbody>` +
+        gm.tees.map(t => { const o = officialFor(gg, t.name); return `<tr><td>${esc(t.name)}</td><td class="n">${o == null ? '–' : Uv(o * scU)}</td><td class="n">${Uv(t.along)}</td></tr>`; }).join('') + `</tbody></table>`;
+      if(gm.green) html += `<h3>Green</h3><div class="small" style="opacity:1;font-size:10px">Depth ${Uv(gm.green.depth)} × width ${Uv(gm.green.width)} ${ul}${gm.tees[ti] && gm.tees[ti].front != null ? `<br>From ${esc(tname)}: front ${Uv(gm.tees[ti].front)} · centre ${Uv(gm.tees[ti].centre)} · back ${Uv(gm.tees[ti].back)}` : ''}</div>`;
+      const hz = (gm.hz && gm.hz[tname]) || [];
+      if(hz.length) html += `<h3>Hazards from ${esc(tname)}</h3><table><thead><tr><th></th><th>Side</th><th class="n">Front</th><th class="n">Back</th><th class="n">To grn</th></tr></thead><tbody>` +
+        hz.slice(0, 12).map(z => `<tr><td><span class="dot" style="background:${z.k === 'water' ? '#4d8fd1' : '#d3a25c'}"></span>${z.k === 'water' ? 'Water' : 'Bunker'}${z.gs ? '*' : ''}</td><td>${esc(z.s)}${Uv(z.off)}</td><td class="n"><b>${Uv(z.f)}</b></td><td class="n">${Uv(z.b)}</td><td class="n">${Uv(z.g)}</td></tr>`).join('') + `</tbody></table><div class="small">* greenside. Side is left/right with the offset from the centreline.</div>`;
+      const fw = Object.keys(gm.fw || {});
+      if(fw.length) html += `<h3>Fairway width</h3><div class="small" style="opacity:1;font-size:10px">${fw.map(x => `${Uv(Number(x))}: <b>${Uv(gm.fw[x])}</b>`).join(' · ')} (${ul} from tee: width)</div>`;
+    }
+    html += `</div></div>`;
+    if(st.tee || st.approach || st.green || st.miss){
+      html += `<div class="strat">` + [['Tee', st.tee], ['Approach', st.approach], ['Green', st.green], ['Miss', st.miss]].filter(r => r[1]).map(r => `<p><b>${r[0]}</b> ${esc(r[1])}</p>`).join('') + `</div>`;
+    }
+    if(st.tip) html += `<div class="tip">${esc(st.tip)}</div>`;
+    const notes = [];
+    if(gm && gm.status !== 'ok') notes.push('Map data incomplete (' + gm.missing.join(', ') + '): some figures are unavailable.');
+    if(gg && gg.flags && gg.flags.length) notes.push(gg.flags.join('; '));
+    if(notes.length) html += `<div class="warn">${notes.map(esc).join('<br>')}</div>`;
+    html += `</section>`;
+  });
+
+  const extra = [];
+  if(flags.length) extra.push(`<h3>Scorecard vs mapped length (&gt;4%)</h3><table><thead><tr><th>Hole</th><th>Tee</th><th class="n">Card</th><th class="n">Mapped</th><th class="n">Diff</th></tr></thead><tbody>${flags.map(f => `<tr><td>${esc(f.hole)}</td><td>${esc(f.tee)}</td><td class="n">${Uv(f.scorecard)}</td><td class="n">${Uv(f.measured)}</td><td class="n">${f.pct > 0 ? '+' : ''}${f.pct.toFixed(1)}%</td></tr>`).join('')}</tbody></table>`);
+  if(Array.isArray(g.sources) && g.sources.length) extra.push(`<h3>Sources</h3><ul>${g.sources.map(s => `<li>${esc(s.title || s.url)}${s.used_for ? ' — ' + esc(s.used_for) : ''}${s.url ? `<br><span class="small">${esc(s.url)}</span>` : ''}</li>`).join('')}</ul>`);
+  if(Array.isArray(g.limitations) && g.limitations.length) extra.push(`<h3>Limitations</h3><ul>${g.limitations.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`);
+  if(Array.isArray(g.open_questions) && g.open_questions.length) extra.push(`<h3>Still open</h3><ul>${g.open_questions.map(q => `<li>${esc(q.question)}${q.why ? ` <span class="small">(${esc(q.why)})</span>` : ''}</li>`).join('')}</ul>`);
+  if(extra.length) html += `<section class="page"><h2>Sources &amp; checks</h2>${extra.join('')}</section>`;
+  return html + `</body></html>`;
+}
+/* ==LOGIC-END== */
+</script>
+
+<script>
+/* ===================== DOM / app layer ===================== */
+const $ = id => document.getElementById(id);
+const hasLeaflet = !window.__libFail.leaflet && typeof L !== 'undefined';
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast('Browser storage is full or blocked — changes may not be saved.', true); return false; } }
+};
+const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+function toast(msg, err){ const t = $('toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 3200); }
+async function copyText(txt){
+  try{ await navigator.clipboard.writeText(txt); toast('Copied.'); return; }catch(e){ /* fall through */ }
+  const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast('Copied.'); }catch(e){ toast('Could not copy — use Download instead.', true); }
+  ta.remove();
+}
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: type || 'text/plain'})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const slug = s => String(s || 'course').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/* ---- persisted state ---- */
+const DEFAULT_SETTINGS = {apiKey: '', model: 'claude-sonnet-5-5', preflightModel: 'claude-haiku-5-5', useSearch: true, autoRun: true, unit: 'yd'};
+let settings = Object.assign({}, DEFAULT_SETTINGS, LS.get('cgs:settings', {}));
+let playbook = LS.get('cgs:playbook', null) || DEFAULT_PLAYBOOK;
+let jobs = LS.get('cgs:jobs', []);
+let C = null;   // current course: {key, course, cand, fields, notes, measure}
+let gen = {unit: settings.unit, primaryTee: '', audience: 'All golfers', extra: '', model: settings.model, useSearch: settings.useSearch};
+const saveJobs = () => { jobs = jobs.slice(0, 14); LS.set('cgs:jobs', jobs); updateBadge(); };
+const saveC = () => { if(C) LS.set('cgs:course:' + C.key, {course: C.course, cand: C.cand, fields: C.fields, notes: C.notes}); };
+
+/* ---- navigation ---- */
+function go(v){
+  document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  if(v === 'verify') renderVerify(); if(v === 'gen') renderGen(); if(v === 'queue') renderQueue(); if(v === 'set') renderSettings(); if(v === 'find') renderRecent();
+  window.scrollTo(0, 0);
+}
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if(b) go(b.dataset.view); });
+function updateBadge(){ const n = jobs.filter(j => j.status === 'queued' || j.status === 'running' || j.status === 'manual').length; $('qCount').hidden = !n; $('qCount').textContent = n; }
+
+/* ---- network (OpenStreetMap) ---- */
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function overpass(q, timeoutMs){
+  let lastErr;
+  for(const ep of OVERPASS) for(let attempt = 0; attempt < 2; attempt++){
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs || 80000);
+    try{
+      const res = await fetch(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal});
+      clearTimeout(to); if(!res.ok) throw new Error('HTTP ' + res.status); return await res.json();
+    }catch(e){ clearTimeout(to); lastErr = e; await new Promise(r => setTimeout(r, 1200)); }
+  }
+  throw lastErr || new Error('Overpass failed');
+}
+function featureQuery(scope){
+  return `[out:json][timeout:90];${scope.pre}(way["golf"="hole"]${scope.f};nwr["golf"="tee"]${scope.f};nwr["golf"="green"]${scope.f};nwr["golf"="fairway"]${scope.f};nwr["golf"="bunker"]${scope.f};nwr["golf"="water_hazard"]${scope.f};nwr["golf"="lateral_water_hazard"]${scope.f};nwr["natural"="water"]${scope.f};);out geom;`;
+}
+async function fetchElements(course){
+  const areaId = (course.type === 'way' ? 2400000000 : 3600000000) + course.id;
+  let data = await overpass(featureQuery({pre: `area(${areaId})->.c;`, f: '(area.c)'}), 100000), els = data.elements || [];
+  if(!els.some(e => e.tags && (e.tags.golf === 'hole' || e.tags.golf === 'green'))){
+    data = await overpass(featureQuery({pre: '', f: `(around:1500,${course.lat},${course.lon})`}), 100000); els = data.elements || [];
+  }
+  return els;
+}
+async function searchCourses(name, loc){
+  const run = async q => {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&extratags=1&q=' + encodeURIComponent(q));
+    if(!r.ok) throw new Error('Nominatim ' + r.status); return r.json();
+  };
+  let j = await run(loc ? name + ', ' + loc : name);
+  if(!j.length && loc) j = await run(name);
+  return j.map(x => ({osmType: x.osm_type, osmId: x.osm_id, lat: +x.lat, lon: +x.lon, name: x.name || String(x.display_name).split(',')[0], display: x.display_name, type: x.type, cat: x.category || x.class, tags: x.extratags || {}}))
+    .sort((a, b) => (b.type === 'golf_course') - (a.type === 'golf_course'));
+}
+async function resolveCourse(c){
+  let course = null;
+  if((c.osmType === 'way' || c.osmType === 'relation') && c.type === 'golf_course'){
+    const d = await overpass(`[out:json][timeout:25];${c.osmType}(${c.osmId});out tags center;`, 40000), e = d.elements && d.elements[0];
+    if(e) course = {type: e.type, id: e.id, name: (e.tags && e.tags.name) || c.name, lat: e.center ? e.center.lat : c.lat, lon: e.center ? e.center.lon : c.lon, tags: e.tags || {}};
+  }
+  if(!course){
+    const d = await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:3000,${c.lat},${c.lon});relation["leisure"="golf_course"](around:3000,${c.lat},${c.lon}););out tags center;`, 40000);
+    const ln = c.name.toLowerCase(), els = (d.elements || []).slice();
+    const sc = e => { const n = (e.tags && e.tags.name || '').toLowerCase(); return n && (n.includes(ln) || ln.includes(n)) ? 0 : 1; };
+    els.sort((a, b) => sc(a) - sc(b));
+    if(els[0] && sc(els[0]) === 0){ const e = els[0]; course = {type: e.type, id: e.id, name: e.tags.name, lat: e.center ? e.center.lat : c.lat, lon: e.center ? e.center.lon : c.lon, tags: e.tags || {}}; }
+  }
+  return course || {type: null, id: null, name: c.name, lat: c.lat, lon: c.lon, tags: {}};
+}
+
+/* ---- Step 1: Find ---- */
+let cands = [];
+$('findForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('fName').value.trim(), loc = $('fLoc').value.trim(); if(!name) return;
+  $('fBtn').disabled = true; $('fStatus').className = 'hint'; $('fStatus').textContent = 'Searching OpenStreetMap…'; $('cands').innerHTML = '';
+  try{
+    cands = await searchCourses(name, loc);
+    if(!cands.length){ $('fStatus').textContent = 'No matches. Try the club’s name with just the city, or without "golf club".'; return; }
+    $('fStatus').textContent = cands.length + ' possible match(es). Pick the right one.';
+    $('cands').innerHTML = cands.map((c, i) => `<div class="cand"><div><div class="t">${esc(c.name)}${c.type === 'golf_course' ? '<span class="tag ok">golf course</span>' : `<span class="tag">${esc(c.type)}</span>`}${c.tags.website ? '<span class="tag sand">website</span>' : ''}</div><div class="s">${esc(c.display)}</div></div><button class="btn primary sm" data-pick="${i}">Use this</button></div>`).join('');
+  }catch(err){ $('fStatus').className = 'hint err'; $('fStatus').textContent = 'Search failed (' + err.message + '). The free OpenStreetMap servers are sometimes busy — try again in a moment.'; }
+  finally{ $('fBtn').disabled = false; }
+});
+$('cands').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-pick]'); if(!b) return;
+  b.disabled = true; b.textContent = 'Loading…';
+  try{ const c = cands[+b.dataset.pick]; openCourse(c, await resolveCourse(c)); }
+  catch(err){ toast('Could not load that course: ' + err.message, true); b.disabled = false; b.textContent = 'Use this'; }
+});
+function courseKey(c, course){ return course.id ? course.type + '/' + course.id : 'nom/' + c.osmType + '/' + c.osmId; }
+function openCourse(cand, course){
+  const key = courseKey(cand, course), saved = LS.get('cgs:course:' + key, null);
+  C = {key, course, cand, fields: saved ? saved.fields : buildFields(cand, course), notes: saved ? saved.notes : '', measure: LS.get('cgs:measure:' + key, null)};
+  gen.primaryTee = ''; saveC();
+  const idx = LS.get('cgs:index', []).filter(x => x.key !== key); idx.unshift({key, name: C.fields.name.value, t: Date.now()}); LS.set('cgs:index', idx.slice(0, 12));
+  go('verify');
+}
+function renderRecent(){
+  const idx = LS.get('cgs:index', []); const el = $('recent');
+  if(!idx.length){ el.className = 'hint'; el.textContent = 'Nothing yet.'; return; }
+  el.className = ''; el.innerHTML = idx.map(x => `<div class="cand"><div class="t">${esc(x.name)}</div><button class="btn sm" data-open="${esc(x.key)}">Open</button></div>`).join('');
+}
+$('recent').addEventListener('click', e => {
+  const b = e.target.closest('button[data-open]'); if(!b) return;
+  const key = b.dataset.open, saved = LS.get('cgs:course:' + key, null); if(!saved){ toast('That course record is gone.', true); return; }
+  C = {key, course: saved.course, cand: saved.cand, fields: saved.fields, notes: saved.notes, measure: LS.get('cgs:measure:' + key, null)}; go('verify');
+});
+
+/* ---- Step 2: Verify ---- */
+let vmap = null, vlayer = null;
+function fieldLink(f){
+  if(f.kind === 'url' && f.value) return `<a class="lnk" target="_blank" rel="noopener" href="${esc(normUrl(f.value))}">Open &#8599;</a>`;
+  if(f.kind === 'coords' && f.value) return `<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(f.value)}&t=k">Map &#8599;</a>`;
+  if(f.kind === 'tel' && f.value) return `<a class="lnk" href="tel:${esc(f.value.replace(/\s/g, ''))}">Call</a>`;
+  return '';
+}
+function latestJob(kind){ return jobs.find(j => j.kind === kind && j.courseKey === C.key && j.status === 'done' && j.result && j.result.ok); }
+function renderVerify(){
+  const el = $('v-verify');
+  if(!C){ el.innerHTML = '<div class="card"><h2>No course yet</h2><p class="hint">Search for a course in step 1 first.</p></div>'; return; }
+  const F = C.fields, findQ = encodeURIComponent((F.name.value || '') + ' ' + (F.address.value || '') + ' golf official website');
+  const pf = latestJob('preflight'), pfj = pf && pf.result.json;
+  let sugg = '';
+  if(pfj && pfj.fields){
+    const rows = Object.keys(pfj.fields).filter(k => F[k] && pfj.fields[k] && pfj.fields[k].value && String(pfj.fields[k].value) !== String(F[k].value));
+    sugg = `<div class="card"><h3>Claude's suggestions${pfj.course_confirmed === false ? ' — could not confirm this course exists here' : ''}</h3>` +
+      (rows.length ? rows.map(k => { const s = pfj.fields[k]; return `<div class="sugg"><div><b>${esc(F[k].label)}</b> <span class="src">${esc(s.confidence || '')}</span><div class="v">${esc(s.value)}</div>${s.evidence_url ? `<a class="lnk" style="color:var(--sand-light);font-size:.76rem" target="_blank" rel="noopener" href="${esc(s.evidence_url)}">evidence &#8599;</a>` : ''}${s.note ? `<div class="hint">${esc(s.note)}</div>` : ''}</div><button class="btn sm" data-apply="${esc(k)}">Apply</button></div>`; }).join('') : '<div class="hint">Nothing new to add.</div>') +
+      ((pfj.questions || []).length ? `<h3 style="margin-top:12px">Questions for you</h3><ul class="hint">${pfj.questions.map(q => `<li>${esc(q.question)}${q.why ? ' <i>(' + esc(q.why) + ')</i>' : ''}</li>`).join('')}</ul>` : '') + '</div>';
+  }
+  const m = C.measure, mrows = m ? m.holes.map(h => `<tr><td>${esc(h.number)}</td><td class="n">${h.par || '–'}</td><td class="n">${h.tees.length ? h.tees[0].along : '–'}</td><td>${h.tees.map(t => esc(t.name)).join(', ')}</td><td>${h.status === 'ok' ? '<span class="tag ok">ready</span>' : '<span class="tag warn">review: ' + esc(h.missing.join(', ')) + '</span>'}</td></tr>`).join('') : '';
+  el.innerHTML = `
+    <div class="card"><h2>${esc(F.name.value || 'Course')}</h2>
+      ${hasLeaflet ? '<div id="vmap"></div>' : ''}
+      <div class="hint">Check each detail, fix anything wrong, then tick <b>verified</b>. At least the name and location must be verified before you can generate.</div>
+      <div id="fields">${Object.keys(F).map(k => { const f = F[k]; return `<div class="frow" data-k="${k}"><div class="top"><b>${esc(f.label)}</b><span class="src">${esc(f.source)}</span></div><div class="inp"><input class="fin" value="${esc(f.value)}" placeholder="${k === 'website' ? 'https://…' : ''}">${fieldLink(f)}${k === 'website' && !f.value ? `<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/search?q=${findQ}">Find it &#8599;</a>` : ''}</div><label class="chk"><input type="checkbox" class="fv" ${f.verified ? 'checked' : ''}> verified</label></div>`; }).join('')}</div>
+      <label class="lbl">Notes for Claude (anything the web won’t tell it: member-only areas, renovations, what you want emphasised)</label>
+      <textarea id="vNotes" placeholder="Optional">${esc(C.notes)}</textarea>
+      <div class="hint">I can’t check from here that a website is live (browsers block that), so use <b>Open</b> to eyeball it, or ask Claude below.</div>
+      <div class="btns"><button class="btn" id="btnPre">Ask Claude to verify &amp; fill gaps</button></div>
+    </div>
+    ${sugg}
+    <div class="card"><h3>Course geometry (OpenStreetMap)</h3>
+      <div class="hint">Measures every hole it can find: playing length per tee, green front/centre/back, green size, fairway widths and hazard distances. This is what the guide's numbers come from.</div>
+      <div class="btns"><button class="btn primary" id="btnMeasure" ${C.course.id ? '' : 'disabled'}>${m ? 'Re-run auto-measure' : 'Auto-measure holes'}</button></div>
+      <div class="hint" id="mStat">${C.course.id ? (m ? m.holes.length + ' holes measured ' + new Date(m.generated).toLocaleDateString() : '') : 'No course boundary found in OpenStreetMap, so geometry can’t be measured. The guide will be research-only.'}</div>
+      ${m ? `<table class="t"><thead><tr><th>Hole</th><th class="n">Par</th><th class="n">Longest (yd)</th><th>Tees</th><th>Status</th></tr></thead><tbody>${mrows}</tbody></table>` : ''}
+    </div>
+    <div class="btns" style="margin-bottom:30px"><button class="btn primary" id="toGen">Continue to Generate &rarr;</button></div>`;
+  if(hasLeaflet){
+    if(vmap){ vmap.remove(); vmap = null; }
+    vmap = L.map('vmap', {zoomControl: true, attributionControl: false}).setView([C.course.lat, C.course.lon], 15);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 20, maxNativeZoom: 19}).addTo(vmap);
+    L.circleMarker([C.course.lat, C.course.lon], {radius: 8, color: '#fff', weight: 2, fillColor: '#e2a33a', fillOpacity: 1}).addTo(vmap);
+    if(C.measure){
+      const proj = makeProj(C.course.lat, C.course.lon), pts = [];
+      C.measure.holes.forEach(h => { const ll = h.geo.line.map(p => { const q = proj.toLL(p[0], p[1]); return [q[1], q[0]]; }); L.polyline(ll, {color: h.status === 'ok' ? '#9be3b5' : '#f0b6a4', weight: 2}).addTo(vmap); ll.forEach(p => pts.push(p)); });
+      if(pts.length) vmap.fitBounds(L.latLngBounds(pts).pad(0.1));
+    }
+  }
+}
+$('v-verify').addEventListener('input', e => {
+  const row = e.target.closest('.frow'); if(!row || !e.target.classList.contains('fin')) return;
+  const f = C.fields[row.dataset.k]; f.value = e.target.value; f.source = f.value ? 'You' : '—'; row.querySelector('.src').textContent = f.source;
+  const a = row.querySelector('a.lnk'); if(a && f.kind === 'url') a.href = normUrl(f.value);
+  saveC();
+});
+$('v-verify').addEventListener('change', e => {
+  if(e.target.classList.contains('fv')){ C.fields[e.target.closest('.frow').dataset.k].verified = e.target.checked; saveC(); }
+  if(e.target.id === 'vNotes'){ C.notes = e.target.value; saveC(); }
+});
+$('v-verify').addEventListener('click', async e => {
+  const t = e.target;
+  if(t.id === 'toGen') return go('gen');
+  if(t.id === 'vNotes') return;
+  if(t.dataset.apply){
+    const pf = latestJob('preflight'), s = pf.result.json.fields[t.dataset.apply], f = C.fields[t.dataset.apply];
+    f.value = f.kind === 'url' ? normUrl(s.value) : String(s.value); f.source = 'Claude'; f.verified = false; saveC(); return renderVerify();
+  }
+  if(t.id === 'btnPre') return enqueue('preflight');
+  if(t.id === 'btnMeasure') return runMeasure();
+});
+$('v-verify').addEventListener('blur', e => { if(e.target.id === 'vNotes'){ C.notes = e.target.value; saveC(); } }, true);
+async function runMeasure(){
+  const btn = $('btnMeasure'), st = $('mStat'); btn.disabled = true; st.className = 'hint';
+  try{
+    st.textContent = 'Fetching holes, tees, greens, bunkers and water from OpenStreetMap (20–60 s)…';
+    const els = await fetchElements(C.course); st.textContent = 'Measuring…';
+    const proj = makeProj(C.course.lat, C.course.lon), holes = assembleHoles(els, proj);
+    if(!holes.length){ st.className = 'hint err'; st.textContent = 'No holes (golf=hole lines) are mapped for this course in OpenStreetMap, so nothing could be measured. The guide will be research-only.'; return; }
+    C.measure = {generated: new Date().toISOString(), source: 'OpenStreetMap', holes: compactMeasure(holes)};
+    LS.set('cgs:measure:' + C.key, C.measure);
+    if(!C.fields.holes.value){ C.fields.holes.value = String(holes.length); C.fields.holes.source = 'OSM (counted)'; }
+    if(!C.fields.par.value && C.measure.holes.every(h => h.par)){ C.fields.par.value = String(C.measure.holes.reduce((a, h) => a + h.par, 0)); C.fields.par.source = 'OSM (sum of hole par)'; }
+    saveC(); renderVerify();
+  }catch(err){ st.className = 'hint err'; st.textContent = 'Measuring failed: ' + err.message + '. The free OpenStreetMap servers are sometimes busy — try again shortly.'; }
+  finally{ const b = $('btnMeasure'); if(b) b.disabled = false; }
+}
+
+/* ---- Step 3: Generate ---- */
+function genPacketCtx(){
+  return {fields: C.fields, notes: C.notes, measure: C.measure, unit: gen.unit, primaryTee: gen.primaryTee || (C.measure && C.measure.holes[0] && C.measure.holes[0].tees[0] ? C.measure.holes[0].tees[0].name : ''),
+    audience: gen.audience, extra: gen.extra, useSearch: gen.useSearch, playbook};
+}
+/* tee names that have hazard data (these can be the primary tee) */
+function teeNames(){ const s = []; if(C.measure) C.measure.holes.forEach(h => Object.keys(h.hz || {}).forEach(n => { if(s.indexOf(n) < 0) s.push(n); })); return s; }
+function renderGen(){
+  const el = $('v-gen');
+  if(!C){ el.innerHTML = '<div class="card"><h2>No course yet</h2><p class="hint">Search for a course first.</p></div>'; return; }
+  const F = C.fields, ok = F.name.verified && F.location.verified, tees = teeNames();
+  const warns = [];
+  if(!F.name.verified || !F.location.verified) warns.push('Verify the course name and location in step 2 to enable generating.');
+  if(!F.website.verified) warns.push(F.website.value ? 'The website is not ticked as verified, so Claude will be told to double-check it.' : 'No website yet: Claude will have to find the club’s site itself.');
+  if(!C.measure) warns.push('No measured geometry: the guide will have research and strategy notes but no hazard distances, widths or schematics. Run auto-measure in step 2 for the full guide.');
+  else { const rv = C.measure.holes.filter(h => h.status !== 'ok').length; if(rv) warns.push(rv + ' hole(s) have incomplete map data and will be flagged for review in the guide.'); }
+  el.innerHTML = `
+    <div class="card"><h2>Generate the guide for ${esc(F.name.value)}</h2>
+      ${warns.map(w => `<div class="hint ${!ok && w.startsWith('Verify') ? 'err' : ''}">• ${esc(w)}</div>`).join('')}
+      <div class="row">
+        <div><label class="lbl">Model</label><select id="gModel">${MODELS.map(m => `<option value="${m[0]}" ${gen.model === m[0] ? 'selected' : ''}>${esc(m[1])}</option>`).join('')}</select></div>
+        <div><label class="lbl">Distances in</label><select id="gUnit"><option value="yd" ${gen.unit === 'yd' ? 'selected' : ''}>Yards</option><option value="m" ${gen.unit === 'm' ? 'selected' : ''}>Metres</option></select></div>
+      </div>
+      <div class="row">
+        <div><label class="lbl">Primary tee for carries and strategy</label><select id="gTee"><option value="">Longest tee</option>${tees.map(t => `<option ${gen.primaryTee === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+        <div><label class="lbl">Written for</label><select id="gAud">${['All golfers', 'Low handicap / competitive players', 'Mid and high handicap players', 'Visitors playing it once', 'Caddies and hosts'].map(a => `<option ${gen.audience === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+      </div>
+      <label class="lbl">Extra instructions (optional)</label><textarea id="gExtra" placeholder="e.g. keep each hole under 60 words; emphasise wind">${esc(gen.extra)}</textarea>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="gSearch" ${gen.useSearch ? 'checked' : ''}> Let Claude research the web (scorecard, ratings, architect, local rules)</label>
+      <div class="btns"><button class="btn primary" id="gGo" ${ok ? '' : 'disabled'}>Add to Claude queue</button><button class="btn" id="gPrev">Preview the command</button></div>
+      <div class="hint" id="gHint">${settings.apiKey ? 'An API key is saved, so the job will run automatically.' : 'No API key saved: the job will wait in the queue for you to copy it into Claude and paste the reply back (no key needed).'}</div>
+      <div id="gPrevBox" hidden><pre class="cmd" id="gPrevTxt"></pre><div class="btns"><button class="btn sm" id="gCopy">Copy command</button></div><div class="hint" id="gTok"></div></div>
+    </div>`;
+}
+$('v-gen').addEventListener('change', e => {
+  const m = {gModel: 'model', gUnit: 'unit', gTee: 'primaryTee', gAud: 'audience', gExtra: 'extra'}[e.target.id];
+  if(m) gen[m] = e.target.value; if(e.target.id === 'gSearch') gen.useSearch = e.target.checked;
+});
+$('v-gen').addEventListener('click', e => {
+  const t = e.target;
+  if(t.id === 'gPrev'){ const box = $('gPrevBox'); box.hidden = !box.hidden; if(!box.hidden){ gen.extra = $('gExtra').value; const txt = packetText(buildBuildPacket(genPacketCtx())); $('gPrevTxt').textContent = txt; $('gTok').textContent = '≈ ' + Math.round(txt.length / 4).toLocaleString() + ' tokens (' + txt.length.toLocaleString() + ' characters)'; } }
+  if(t.id === 'gCopy') copyText($('gPrevTxt').textContent);
+  if(t.id === 'gGo'){ gen.extra = $('gExtra').value; enqueue('build'); }
+});
+
+/* ---- Claude queue ---- */
+function enqueue(kind, revision){
+  if(!C) return;
+  const ctx = genPacketCtx(), fields = C.fields;
+  let packet, model;
+  if(kind === 'preflight'){ packet = buildPreflightPacket({fields, notes: C.notes}); model = settings.preflightModel; }
+  else { if(revision){ ctx.prev = revision.prev; ctx.answers = revision.answers; } packet = buildBuildPacket(ctx); model = gen.model; }
+  const job = {id: uid(), kind, courseKey: C.key, courseName: fields.name.value, created: Date.now(), model, status: settings.apiKey ? 'queued' : 'manual', packet,
+    useSearch: kind === 'preflight' ? true : gen.useSearch, opts: {unit: gen.unit, primaryTee: ctx.primaryTee}, revision: !!revision, result: null};
+  jobs.unshift(job); saveJobs(); toast(settings.apiKey ? 'Added to the Claude queue.' : 'Added — copy it into Claude, then paste the reply.');
+  go('queue'); pump();
+}
+let running = null;
+async function pump(){
+  if(running || !settings.apiKey) return;
+  const next = jobs.slice().reverse().find(j => j.status === 'queued'); if(!next) return;
+  running = next.id; next.status = 'running'; next.started = Date.now(); saveJobs(); if(!$('v-queue').hidden) renderQueue();
+  try{
+    const r = await callClaude(next, settings, (u, o) => fetch(u, o), p => { next.progress = p; });
+    const ing = ingestResult(next, r.text);
+    next.result = {text: r.text, json: ing.json, ok: ing.ok, searches: r.searches, usage: r.usage, note: r.note};
+    next.status = ing.ok ? 'done' : 'error'; if(!ing.ok) next.error = 'Claude replied, but the answer wasn’t valid guide JSON. Open it to read the raw reply.';
+  }catch(err){ next.status = 'error'; next.error = String(err.message || err) + (/failed to fetch|networkerror|load failed/i.test(String(err.message)) ? ' — the browser couldn’t reach api.anthropic.com (check your connection, key, or any ad-blocker).' : ''); }
+  next.finished = Date.now(); running = null; saveJobs(); if(!$('v-queue').hidden) renderQueue(); if(!$('v-verify').hidden && C) renderVerify();
+  pump();
+}
+const STATUS_TXT = {queued: 'Queued', running: 'Running', done: 'Done', error: 'Error', manual: 'Waiting for you'};
+function fmtDur(ms){ const s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; }
+function renderQueue(){
+  const el = $('v-queue');
+  if(!jobs.length){ el.innerHTML = '<div class="card"><h2>Claude queue</h2><p class="hint">Nothing queued yet. Generate a guide (step 3) or ask Claude to verify a course (step 2).</p></div>'; return; }
+  el.innerHTML = '<div class="card"><h2>Claude queue</h2><div class="hint">Jobs run one at a time, oldest first. Without an API key a job waits here until you paste Claude’s reply.</div></div>' + jobs.map(j => {
+    const r = j.result, run = j.status === 'running';
+    return `<div class="job" data-id="${j.id}"><div class="hd"><div><div class="nm">${j.kind === 'preflight' ? 'Verify details' : (j.revision ? 'Build guide (revision)' : 'Build guide')} — ${esc(j.courseName)}</div><div class="meta">${esc(j.model)} · ${new Date(j.created).toLocaleString()}${j.finished ? ' · took ' + fmtDur(j.finished - j.started) : ''}${r ? ' · ' + r.searches + ' searches · ' + (r.usage.in + r.usage.out).toLocaleString() + ' tokens' : ''}</div></div><span class="st ${j.status}">${STATUS_TXT[j.status]}</span></div>
+      ${run ? `<div class="bar"><i></i></div><div class="meta" data-el="${j.id}">Working… ${fmtDur(Date.now() - j.started)} (research jobs can take a few minutes)</div>` : ''}
+      ${j.error ? `<div class="hint err">${esc(j.error)}</div>` : ''}${r && r.note ? `<div class="hint">${esc(r.note)}</div>` : ''}
+      <div class="btns">
+        ${j.status === 'done' || (j.status === 'error' && r) ? `<button class="btn primary sm" data-act="view">${j.status === 'done' ? 'View result' : 'View raw reply'}</button>` : ''}
+        ${j.status === 'queued' || j.status === 'error' ? `<button class="btn sm" data-act="run" ${!settings.apiKey ? 'disabled title="Add an API key in settings"' : ''}>${j.status === 'error' ? 'Retry' : 'Run now'}</button>` : ''}
+        ${j.status !== 'running' ? `<button class="btn sm" data-act="copy">Copy command</button><button class="btn sm" data-act="dl">Download .txt</button><button class="btn sm" data-act="paste">Paste Claude’s reply</button>` : ''}
+        ${j.status !== 'running' ? `<button class="btn sm ghost" data-act="del">Delete</button>` : ''}
+      </div>
+      <div data-paste="${j.id}" hidden><textarea placeholder="Paste Claude’s whole reply here (it must contain the tagged JSON block)"></textarea><div class="btns"><button class="btn primary sm" data-act="use">Use this reply</button></div></div></div>`;
+  }).join('');
+}
+setInterval(() => { if($('v-queue').hidden) return; jobs.filter(j => j.status === 'running').forEach(j => { const e = document.querySelector(`[data-el="${j.id}"]`); if(e) e.textContent = 'Working… ' + fmtDur(Date.now() - j.started) + ' (research jobs can take a few minutes)'; }); }, 1000);
+$('v-queue').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if(!b) return;
+  const card = b.closest('.job'), job = jobs.find(j => j.id === card.dataset.id); if(!job) return;
+  const act = b.dataset.act;
+  if(act === 'run'){ job.status = 'queued'; job.error = null; saveJobs(); renderQueue(); pump(); }
+  if(act === 'copy') copyText(packetText(job.packet));
+  if(act === 'dl') download('guide-job-' + slug(job.courseName) + '-' + job.kind + '.txt', packetText(job.packet));
+  if(act === 'paste'){ const p = card.querySelector('[data-paste]'); p.hidden = !p.hidden; }
+  if(act === 'use'){
+    const txt = card.querySelector('[data-paste] textarea').value.trim(); if(!txt) return toast('Paste the reply first.', true);
+    const ing = ingestResult(job, txt);
+    job.result = {text: txt, json: ing.json, ok: ing.ok, searches: 0, usage: {in: 0, out: 0}, note: 'Pasted manually.'};
+    job.status = ing.ok ? 'done' : 'error'; job.error = ing.ok ? null : 'That reply didn’t contain valid JSON in the expected block. Check that Claude returned only the tagged block.';
+    job.finished = Date.now(); job.started = job.started || job.finished; saveJobs(); renderQueue();
+  }
+  if(act === 'del'){ if(confirm('Delete this job and its result?')){ jobs = jobs.filter(j => j.id !== job.id); saveJobs(); renderQueue(); } }
+  if(act === 'view') openResult(job);
+});
+
+/* ---- Result viewer ---- */
+let modalJob = null;
+function openResult(job){
+  modalJob = job; $('modal').classList.add('open'); document.body.style.overflow = 'hidden';
+  $('mTitle').textContent = (job.kind === 'preflight' ? 'Verification — ' : 'Guide — ') + job.courseName;
+  const tabs = job.kind === 'preflight' && job.result.ok ? ['Suggestions', 'Raw'] : (job.result.ok ? ['Guide', 'Questions', 'Checks', 'Raw'] : ['Raw']);
+  $('mTabs').innerHTML = tabs.map((t, i) => `<button data-tab="${t}" class="${i === 0 ? 'on' : ''}">${t}</button>`).join('');
+  showTab(tabs[0]);
+}
+function jobMeasure(job){ return job.courseKey === (C && C.key) ? C.measure : LS.get('cgs:measure:' + job.courseKey, null); }
+function showTab(t){
+  const job = modalJob, r = job.result, g = r.json, body = $('mBody'), measure = jobMeasure(job), meta = {name: job.courseName};
+  document.querySelectorAll('#mTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  const saved = LS.get('cgs:course:' + job.courseKey, null); if(saved){ meta.location = saved.fields.address && saved.fields.address.value; meta.website = saved.fields.website && saved.fields.website.value; }
+  if(t === 'Guide'){
+    body.innerHTML = `<div class="btns" style="margin:0 0 10px"><button class="btn primary sm" id="mPrint">Print / save as PDF</button><button class="btn sm" id="mHtml">Download HTML</button><button class="btn sm" id="mJson">Download JSON</button></div><div style="height:calc(100% - 46px)"><iframe id="bookFrame"></iframe></div>`;
+    $('bookFrame').srcdoc = renderBooklet(g, measure, meta, job.opts);
+  } else if(t === 'Questions'){
+    const qs = g.open_questions || [];
+    body.innerHTML = qs.length ? `<div class="card"><h3>Claude needs this to finish properly</h3>${qs.map((q, i) => `<label class="lbl">${esc(q.question)}${q.blocking ? ' <span class="tag warn">blocking</span>' : ''}<br><span style="opacity:.7">${esc(q.why || '')}</span></label><input data-q="${i}" placeholder="Your answer (leave blank to skip)">`).join('')}<div class="btns"><button class="btn primary" id="mRevise">Re-run with my answers</button></div></div>` : '<div class="card"><p>No open questions. Claude had what it needed.</p></div>';
+  } else if(t === 'Checks'){
+    const flags = computeFlags(g, measure);
+    body.innerHTML = `<div class="card"><h3>Scorecard vs mapped length (&gt;4%)</h3>${flags.length ? `<table class="t"><thead><tr><th>Hole</th><th>Tee</th><th class="n">Card</th><th class="n">Mapped</th><th class="n">Diff</th></tr></thead><tbody>${flags.map(f => `<tr><td>${esc(f.hole)}</td><td>${esc(f.tee)}</td><td class="n">${f.scorecard}</td><td class="n">${f.measured}</td><td class="n">${f.pct > 0 ? '+' : ''}${f.pct.toFixed(1)}%</td></tr>`).join('')}</tbody></table>` : '<div class="hint">No hole differs by more than 4%, or there was nothing to compare.</div>'}</div>
+      <div class="card"><h3>Discrepancies Claude reported</h3>${(g.discrepancies || []).length ? `<ul>${g.discrepancies.map(d => `<li>Hole ${esc(d.hole)} ${esc(d.field || '')} ${esc(d.tee || '')}: card ${esc(d.scorecard)} vs measured ${esc(d.measured)}. ${esc(d.note || '')}</li>`).join('')}</ul>` : '<div class="hint">None.</div>'}</div>
+      <div class="card"><h3>Sources</h3>${(g.sources || []).length ? `<ul>${g.sources.map(s => `<li>${esc(s.title || '')} — ${esc(s.used_for || '')}<br><a class="lnk" style="color:var(--sand-light)" target="_blank" rel="noopener" href="${esc(s.url || '#')}">${esc(s.url || '')}</a></li>`).join('')}</ul>` : '<div class="hint">No sources listed.</div>'}</div>
+      ${(g.limitations || []).length ? `<div class="card"><h3>Limitations</h3><ul>${g.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}`;
+  } else if(t === 'Suggestions'){
+    body.innerHTML = '<div class="card"><p class="hint">Apply suggestions from the Verify step; they appear there with evidence links.</p><div class="btns"><button class="btn primary" id="mToVerify">Go to Verify</button></div></div>';
+  } else {
+    body.innerHTML = `<pre class="cmd" style="max-height:none">${esc(r.text)}</pre>`;
+  }
+}
+$('mTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if(b) showTab(b.dataset.tab); });
+$('mClose').addEventListener('click', () => { $('modal').classList.remove('open'); document.body.style.overflow = ''; });
+$('mBody').addEventListener('click', e => {
+  const t = e.target, job = modalJob; if(!job) return;
+  if(t.id === 'mPrint'){ const f = $('bookFrame'); f.contentWindow.focus(); f.contentWindow.print(); }
+  if(t.id === 'mHtml') download(slug(job.courseName) + '-course-guide.html', renderBooklet(job.result.json, jobMeasure(job), {name: job.courseName}, job.opts), 'text/html');
+  if(t.id === 'mJson') download(slug(job.courseName) + '-guide.json', JSON.stringify(job.result.json, null, 2), 'application/json');
+  if(t.id === 'mToVerify'){ $('mClose').click(); go('verify'); }
+  if(t.id === 'mRevise'){
+    const qs = job.result.json.open_questions || [], ans = [];
+    document.querySelectorAll('#mBody input[data-q]').forEach(i => { if(i.value.trim()) ans.push('Q: ' + qs[+i.dataset.q].question + '\nA: ' + i.value.trim()); });
+    if(!ans.length) return toast('Answer at least one question first.', true);
+    if(!C || C.key !== job.courseKey){ const s = LS.get('cgs:course:' + job.courseKey, null); if(s) C = {key: job.courseKey, course: s.course, cand: s.cand, fields: s.fields, notes: s.notes, measure: LS.get('cgs:measure:' + job.courseKey, null)}; }
+    gen.unit = job.opts.unit; gen.primaryTee = job.opts.primaryTee;
+    $('mClose').click(); enqueue('build', {prev: JSON.stringify(job.result.json), answers: ans.join('\n\n')});
+  }
+});
+
+/* ---- Playbook & settings ---- */
+function renderSettings(){
+  $('v-set').innerHTML = `
+    <div class="card"><h2>Claude connection</h2>
+      <div class="hint">Optional. With an Anthropic API key the queue runs by itself. Without one, you copy each job into Claude and paste the reply back; everything else works the same.</div>
+      <label class="lbl">Anthropic API key</label><input type="password" id="sKey" placeholder="sk-ant-…" value="${esc(settings.apiKey)}" autocomplete="off">
+      <div class="hint">Stored only in this browser and sent only to api.anthropic.com. Use a key with a low spend limit, and don’t save it on a shared computer. It is never written to the website’s files.</div>
+      <div class="row"><div><label class="lbl">Default model for guides</label><select id="sModel">${MODELS.map(m => `<option value="${m[0]}" ${settings.model === m[0] ? 'selected' : ''}>${esc(m[1])}</option>`).join('')}</select></div>
+      <div><label class="lbl">Model for verification</label><select id="sPre">${MODELS.map(m => `<option value="${m[0]}" ${settings.preflightModel === m[0] ? 'selected' : ''}>${esc(m[1])}</option>`).join('')}</select></div></div>
+      <div class="row"><div><label class="lbl">Default units</label><select id="sUnit"><option value="yd" ${settings.unit === 'yd' ? 'selected' : ''}>Yards</option><option value="m" ${settings.unit === 'm' ? 'selected' : ''}>Metres</option></select></div></div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="sSearch" ${settings.useSearch ? 'checked' : ''}> Web research on by default</label>
+      <div class="btns"><button class="btn primary" id="sSave">Save</button><button class="btn ghost" id="sForget">Forget key</button></div></div>
+    <div class="card"><h2>SME playbook</h2>
+      <div class="hint">This is the expert brief sent with every guide job: how to research, what counts as a fact, how to write each hole. Edit it to change how every guide is built. The JSON output format is added automatically, so you can’t break it from here.</div>
+      <textarea id="pbText" style="min-height:340px;font-size:13px">${esc(playbook)}</textarea>
+      <div class="btns"><button class="btn primary" id="pbSave">Save playbook</button><button class="btn ghost" id="pbReset">Reset to default</button></div></div>`;
+}
+$('v-set').addEventListener('click', e => {
+  const t = e.target;
+  if(t.id === 'sSave'){ settings = Object.assign(settings, {apiKey: $('sKey').value.trim(), model: $('sModel').value, preflightModel: $('sPre').value, unit: $('sUnit').value, useSearch: $('sSearch').checked}); gen.model = settings.model; gen.unit = settings.unit; gen.useSearch = settings.useSearch; LS.set('cgs:settings', settings); toast('Saved.'); jobs.forEach(j => { if(j.status === 'manual' && settings.apiKey) j.status = 'queued'; }); saveJobs(); pump(); }
+  if(t.id === 'sForget'){ settings.apiKey = ''; LS.set('cgs:settings', settings); $('sKey').value = ''; toast('Key removed from this browser.'); }
+  if(t.id === 'pbSave'){ playbook = $('pbText').value; LS.set('cgs:playbook', playbook); toast('Playbook saved.'); }
+  if(t.id === 'pbReset'){ if(confirm('Replace the playbook with the default?')){ playbook = DEFAULT_PLAYBOOK; LS.set('cgs:playbook', null); renderSettings(); toast('Playbook reset.'); } }
+});
+
+/* ---- init ---- */
+updateBadge(); renderRecent();
+jobs.forEach(j => { if(j.status === 'running') { j.status = settings.apiKey ? 'queued' : 'manual'; } }); saveJobs(); pump();
+</script>
+</body>
+</html>
