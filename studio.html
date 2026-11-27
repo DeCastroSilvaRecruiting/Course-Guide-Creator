@@ -94,6 +94,7 @@
       <div class="hint" id="fStatus"></div>
       <div id="cands"></div>
     </div>
+    <div class="card"><h3>Saved in your Course Guide Creator app</h3><div id="mine" class="hint">Looking…</div></div>
     <div class="card"><h3>Recent courses</h3><div id="recent" class="hint">Nothing yet.</div></div>
   </section>
   <section class="view" id="v-verify" hidden></section>
@@ -715,14 +716,17 @@ function measuredPacket(measure, unit, primary){
 /* ---- packets ---- */
 function buildBuildPacket(ctx){
   const unitName = ctx.unit === 'm' ? 'metres' : 'yards', meas = measuredPacket(ctx.measure, ctx.unit, ctx.primaryTee);
+  const usr = ctx.user ? userPacket(ctx.user) : null;
   const parts = [
     '# JOB: BUILD COURSE GUIDE', 'Today: ' + todayStr(),
     '## 1. Course dossier (fields marked verified_by_user:true were checked by the user)\n```json\n' + JSON.stringify(dossierFor(ctx.fields), null, 1) + '\n```',
     meas ? '## 2. Measured geometry (from OpenStreetMap; distances in ' + unitName + ')\n' + MEASURE_LEGEND + '\n```json\n' + JSON.stringify(meas) + '\n```'
          : '## 2. Measured geometry\nNone supplied. Do NOT state any hazard distances, widths or green sizes. Write research-only hole notes and list this as a limitation.',
+    usr ? '## 2b. Hand-entered course data (from the user\'s own Course Guide Creator records)\nThe user typed or surveyed these themselves. Treat par, stroke index and scorecard yardages (yd = yards, per tee name) as strong evidence, but still check them against the official scorecard and report any conflict in discrepancies. hazards, landing_zones and green_notes are the user\'s own observations: use them in the hole text, attribute them as the user\'s notes, and never present them as measured. Elevation, if present, is in feet.\n```json\n' + JSON.stringify(usr) + '\n```' : '',
     '## 3. Options\n- Distances and prose units: ' + unitName + '\n- Primary tee for carries and strategy: ' + (ctx.primaryTee || 'the longest tee') + '\n- Reader: ' + (ctx.audience || 'all golfers') + '\n- Web research: ' + (ctx.useSearch ? 'allowed and expected' : 'not available; write from the dossier and measured data only') + (ctx.extra ? '\n- Extra instructions: ' + ctx.extra : '')
   ];
   if(ctx.notes) parts.push('## 4. Notes from the user\n' + ctx.notes);
+  for(let i = parts.length - 1; i >= 0; i--) if(!parts[i]) parts.splice(i, 1);
   if(ctx.prev){
     parts.push('## 5. Revision\nThis is a revision. Below is your previous guide JSON and the user\'s answers to your open questions. Keep everything that is still correct, update only what the answers change, resolve answered questions (drop them from open_questions) and re-check affected holes.\n### User answers\n' + (ctx.answers || '(none)') + '\n### Previous guide JSON\n```json\n' + ctx.prev + '\n```');
   }
@@ -789,13 +793,83 @@ function computeFlags(guide, measure){
   return out;
 }
 
+/* ---- hand-entered data from the Course Guide Creator app (same-origin localStorage) ---- */
+const TEE_COL = {championship: '#1a1a1a', black: '#1a1a1a', blue: '#235aa3', white: '#d8d8d8', gold: '#c9a227', yellow: '#e0c200', red: '#b23926', green: '#2f7d3f', orange: '#e07b1c', silver: '#9aa0a6', purple: '#6b3fa0'};
+function teeColour(n){ const k = String(n || '').toLowerCase(), hit = Object.keys(TEE_COL).find(x => k.indexOf(x) >= 0); return hit ? TEE_COL[hit] : '#8d8d8d'; }
+function userDataFor(rec){
+  if(!rec || !Array.isArray(rec.holes)) return null;
+  const rd = v => v == null || v === '' || isNaN(v) ? null : Math.round(Number(v));
+  const holes = rec.holes.map(h => {
+    const tees = (h.tee_sets || []).filter(t => t && t.yardage).map(t => ({name: t.name, yd: rd(t.yardage), colour: t.color || null, gps: t.lat != null && t.lon != null}));
+    const g = h.green_reading_data || {}, arrows = (g.slope_arrows || []).filter(a => a && a.from && a.to);
+    const hz = (h.hazards || []).map(z => ({type: z.type, note: z.note || ''})).slice(0, 12);
+    const lz = ((h.strategy_data || {}).landing_zones || []).map(z => ({name: z.name, carry_yd: rd(z.carry_yards), note: z.note || ''}));
+    const hasGr = !!(g.high_point || g.low_point || arrows.length);
+    if(!(h.par || h.stroke_index || tees.length || hz.length || lz.length || g.slope_note || g.green_notes || h.notes || h.hole_name || hasGr)) return null;
+    const o = {n: h.hole_number, par: rd(h.par), si: rd(h.stroke_index), tees};
+    if(h.hole_name) o.name = h.hole_name; if(hz.length) o.hazards = hz; if(lz.length) o.landing_zones = lz;
+    const gn = [g.slope_note, g.green_notes].filter(Boolean).join(' '); if(gn) o.green_notes = gn;
+    if(g.slope_confidence) o.slope_confidence = g.slope_confidence; if(g.elevation_ft != null) o.green_elevation_ft = g.elevation_ft;
+    if(h.notes) o.notes = h.notes; o.user_verified = !!h.verified;
+    if(hasGr) o.gr = {hi: g.high_point || null, lo: g.low_point || null, arrows: arrows.map(a => ({from: a.from, to: a.to}))};
+    return o;
+  }).filter(Boolean);
+  if(!holes.length && !rec.elevation) return null;
+  return {course: rec.course_name || '', elevation: rec.elevation || null, saved: rec.updated_at || null, holes};
+}
+function userPacket(ud){
+  return {course: ud.course, elevation: ud.elevation, holes: ud.holes.map(h => { const r = Object.assign({}, h); const had = !!r.gr; delete r.gr; if(had) r.has_slope_arrows_or_high_low_points = true; return r; })};
+}
+/* fills gaps in a guide (par, stroke index, scorecard yardages) from the user's own records; never overwrites */
+function applyUserData(guide, ud){
+  if(!guide || !ud || !Array.isArray(guide.holes)) return guide;
+  const toM = guide.scorecard && guide.scorecard.unit && /^m/i.test(guide.scorecard.unit) ? 0.9144 : 1;
+  const g = Object.assign({}, guide);
+  g.holes = guide.holes.map(gh => {
+    const u = ud.holes.find(x => String(x.n) === String(gh.number)); if(!u) return gh;
+    const o = Object.assign({}, gh), off = Object.assign({}, gh.official || {});
+    if(o.par == null && u.par) o.par = u.par;
+    if(o.stroke_index == null && u.si) o.stroke_index = u.si;
+    u.tees.forEach(t => { if(!Object.keys(off).some(k => k.toLowerCase() === String(t.name).toLowerCase())) off[t.name] = Math.round(t.yd * toM); });
+    o.official = off; return o;
+  });
+  return g;
+}
+
 /* ---- hole schematic (SVG) ---- */
-function holeSVG(h, m, unit){
-  const ms = unit === 'm' ? 1 : M_PER_YD, kk = U_FACTOR[unit] || 1;
+function orientDir(ref, a){ const ux = [a[1], -a[0]]; return {ref, a, ux, T: p => [(p[0] - ref[0]) * ux[0] + (p[1] - ref[1]) * ux[1], (p[0] - ref[0]) * a[0] + (p[1] - ref[1]) * a[1]]}; }
+function orient(ref, tgt){ let a = [tgt[0] - ref[0], tgt[1] - ref[1]]; const mg = Math.hypot(a[0], a[1]) || 1; return orientDir(ref, [a[0] / mg, a[1] / mg]); }
+/* real satellite photo (Esri World Imagery export, keyless) laid under the schematic, registered to the same rotated frame */
+function satImage(o, b, origin){
+  if(!origin) return '';
+  const k = Math.PI / 180, Rr = 6371008.8, c0 = Math.cos(origin[0] * k), proj = makeProj(origin[0], origin[1]);
+  const merc = (lon, lat) => [Rr * lon * k, Rr * Math.log(Math.tan(Math.PI / 4 + lat * k / 2))], mo = merc(origin[1], origin[0]);
+  const W2 = (u, v) => [o.ref[0] + u * o.ux[0] + v * o.a[0], o.ref[1] + u * o.ux[1] + v * o.a[1]];
+  const cs = [W2(b.umin, b.vmin), W2(b.umax, b.vmin), W2(b.umin, b.vmax), W2(b.umax, b.vmax)], xs = cs.map(p => p[0]), ys = cs.map(p => p[1]);
+  const ll0 = proj.toLL(Math.min.apply(null, xs), Math.min.apply(null, ys)), ll1 = proj.toLL(Math.max.apply(null, xs), Math.max.apply(null, ys));
+  const m0 = merc(ll0[0], ll0[1]), m1 = merc(ll1[0], ll1[1]), dmx = m1[0] - m0[0], dmy = m1[1] - m0[1], px = 1100;
+  const w = dmx >= dmy ? px : Math.max(64, Math.round(px * dmx / dmy)), h = dmx >= dmy ? Math.max(64, Math.round(px * dmy / dmx)) : px;
+  const url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=' + [m0[0], m0[1], m1[0], m1[1]].map(v => v.toFixed(2)).join(',') + '&amp;bboxSR=3857&amp;imageSR=3857&amp;size=' + w + ',' + h + '&amp;format=jpg&amp;f=image';
+  const wx = mx => (mx - mo[0]) * c0, wy = my => (my - mo[1]) * c0;
+  const toSvg = (x, y) => { const dx = x - o.ref[0], dy = y - o.ref[1], u = dx * o.ux[0] + dy * o.ux[1], v = dx * o.a[0] + dy * o.a[1]; return [(u - b.umin) * b.sc, (b.vmax - v) * b.sc]; };
+  const P0 = toSvg(wx(m0[0]), wy(m1[1])), PX = toSvg(wx(m0[0] + dmx / w), wy(m1[1])), PY = toSvg(wx(m0[0]), wy(m1[1] - dmy / h));
+  const mt = [PX[0] - P0[0], PX[1] - P0[1], PY[0] - P0[0], PY[1] - P0[1], P0[0], P0[1]];
+  return {tag: `<image href="${url}" width="${w}" height="${h}" preserveAspectRatio="none" transform="matrix(${mt.map(v => v.toFixed(5)).join(',')})"/>`, matrix: mt, w, h, m0, m1, dmx, dmy, mo, c0};
+}
+function svgStyle(sat){
+  return sat ? {bg: '#26331f', water: 'fill="#4d8fd1" fill-opacity=".40" stroke="#cfe8ff" stroke-width="1"', fw: 'fill="#b6e59d" fill-opacity=".22" stroke="#eaf8de" stroke-opacity=".85" stroke-width="1"', bk: 'fill="#f6e7b8" fill-opacity=".55" stroke="#ffffff" stroke-width="1"', gr: 'fill="#7ad28a" fill-opacity=".38" stroke="#ffffff" stroke-width="1.6"', line: '#ffffff" stroke-opacity=".85', ring: '#ffffff" stroke-opacity=".5'}
+             : {bg: '#d6e2bd', water: 'fill="#86b8e0" stroke="#5a97c8" stroke-width="1"', fw: 'fill="#a9d19a" stroke="#86b877" stroke-width="1"', bk: 'fill="#f1e2b5" stroke="#c9a864" stroke-width="1"', gr: 'fill="#6fb27a" stroke="#3f8750" stroke-width="1.5"', line: '#12211c" stroke-opacity=".55', ring: '#12211c" stroke-opacity=".22'};
+}
+function pinIcon(x, y){ return `<g><line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y - 17).toFixed(1)}" stroke="#12211c" stroke-width="1.6"/><path d="M${x.toFixed(1)} ${(y - 17).toFixed(1)}l11 4.5l-11 4.5z" fill="#d9381e" stroke="#12211c" stroke-width=".6"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2" fill="#fff" stroke="#12211c" stroke-width="1"/></g>`; }
+function scaleBar(W, H, sc, unit){
+  const unitM = unit === 'm' ? 1 : M_PER_YD, opts = [10, 25, 50, 100, 150, 200, 250, 300], fit = opts.filter(L => L * unitM * sc <= W * 0.45);
+  const len = fit.length ? fit[fit.length - 1] : opts[0], bw = len * unitM * sc, by = H - 12;
+  return `<g font-family="sans-serif"><rect x="4" y="${(by - 13).toFixed(1)}" width="${(bw + 50).toFixed(1)}" height="23" rx="4" fill="#fff" fill-opacity=".85"/><path d="M8 ${(by - 4).toFixed(1)}V${by.toFixed(1)}H${(8 + bw).toFixed(1)}V${(by - 4).toFixed(1)}" fill="none" stroke="#12211c" stroke-width="1.8"/><text x="${(12 + bw).toFixed(1)}" y="${(by + 3.5).toFixed(1)}" font-size="9" font-weight="700" fill="#12211c">${len} ${unit === 'm' ? 'm' : 'yd'}</text></g>`;
+}
+function holeSVG(h, m, unit, origin){
+  const ms = unit === 'm' ? 1 : M_PER_YD, kk = U_FACTOR[unit] || 1, st = svgStyle(!!origin);
   const tee = m.tee, tgt = m.frame ? m.frame.c : h.line[h.line.length - 1];
-  let a = [tgt[0] - tee[0], tgt[1] - tee[1]]; const mg = Math.hypot(a[0], a[1]) || 1; a = [a[0] / mg, a[1] / mg];
-  const ux = [a[1], -a[0]], T = p => [(p[0] - tee[0]) * ux[0] + (p[1] - tee[1]) * ux[1], (p[0] - tee[0]) * a[0] + (p[1] - tee[1]) * a[1]];
-  const lineT = h.line.map(T), core = lineT.slice();
+  const o = orient(tee, tgt), T = o.T, lineT = h.line.map(T), core = lineT.slice();
   if(h.green) h.green.forEach(p => core.push(T(p)));
   h.fairways.forEach(r => r.forEach(p => core.push(T(p))));
   h.tees.forEach(t => core.push(T(t.center)));
@@ -806,16 +880,17 @@ function holeSVG(h, m, unit){
   const X = u => ((u - umin) * sc).toFixed(1), Y = v => ((vmax - v) * sc).toFixed(1);
   const path = pts => 'M' + pts.map(p => X(p[0]) + ' ' + Y(p[1])).join('L') + 'Z';
   const pill = (x, y, txt, fill, col) => { const w = 7 * String(txt).length + 8; return `<g><rect x="${(x - w / 2).toFixed(1)}" y="${(y - 8).toFixed(1)}" width="${w}" height="15" rx="7.5" fill="${fill}" stroke="rgba(0,0,0,.45)" stroke-width=".7"/><text x="${x.toFixed(1)}" y="${(y + 3.6).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="${col}">${esc(txt)}</text></g>`; };
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="hsvg" role="img" aria-label="Hole schematic"><rect width="100%" height="100%" fill="#d6e2bd"/>`;
-  h.hazards.filter(z => z.kind === 'water').forEach(z => { s += `<path d="${path(z.ring.map(T))}" fill="#86b8e0" stroke="#5a97c8" stroke-width="1"/>`; });
-  h.fairways.forEach(r => { s += `<path d="${path(r.map(T))}" fill="#a9d19a" stroke="#86b877" stroke-width="1"/>`; });
-  h.hazards.filter(z => z.kind === 'bunker').forEach(z => { s += `<path d="${path(z.ring.map(T))}" fill="#f1e2b5" stroke="#c9a864" stroke-width="1"/>`; });
-  if(h.green) s += `<path d="${path(h.green.map(T))}" fill="#6fb27a" stroke="#3f8750" stroke-width="1.5"/>`;
-  s += `<polyline points="${lineT.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}" fill="none" stroke="#12211c" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="4 4"/>`;
+  const img = origin ? satImage(o, {umin, umax, vmin, vmax, sc}, origin) : null;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="hsvg" role="img" aria-label="Hole schematic"><rect width="100%" height="100%" fill="${st.bg}"/>${img ? img.tag : ''}`;
+  h.hazards.filter(z => z.kind === 'water').forEach(z => { s += `<path d="${path(z.ring.map(T))}" ${st.water}/>`; });
+  h.fairways.forEach(r => { s += `<path d="${path(r.map(T))}" ${st.fw}/>`; });
+  h.hazards.filter(z => z.kind === 'bunker').forEach(z => { s += `<path d="${path(z.ring.map(T))}" ${st.bk}/>`; });
+  if(h.green) s += `<path d="${path(h.green.map(T))}" ${st.gr}/>`;
+  s += `<polyline points="${lineT.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}" fill="none" stroke="${st.line}" stroke-width="1.2" stroke-dasharray="4 4"/>`;
   if(m.frame){
     const f = T(m.frame.front);
     [250, 200, 150, 100, 50].forEach(r => {
-      s += `<circle cx="${X(f[0])}" cy="${Y(f[1])}" r="${(r * ms * sc).toFixed(1)}" fill="none" stroke="#12211c" stroke-opacity=".22" stroke-dasharray="2 3"/>`;
+      s += `<circle cx="${X(f[0])}" cy="${Y(f[1])}" r="${(r * ms * sc).toFixed(1)}" fill="none" stroke="${st.ring}" stroke-dasharray="2 3"/>`;
       const q = ptAtRange(h.L, m.frame.front, r * ms, h.L.len, -1);
       if(q){ const p = T(q.pt); if(p[0] > umin && p[0] < umax && p[1] > vmin && p[1] < vmax) s += pill(parseFloat(X(p[0])) + 14, parseFloat(Y(p[1])), String(r), '#f3efe2', '#12211c'); }
     });
@@ -824,7 +899,44 @@ function holeSVG(h, m, unit){
     const p = T(z.nearTee); if(p[0] < umin || p[0] > umax || p[1] < vmin || p[1] > vmax) return;
     s += pill(parseFloat(X(p[0])), parseFloat(Y(p[1])), String(Math.round(z.frontYd * kk)), z.kind === 'water' ? '#4d8fd1' : '#e9c98a', z.kind === 'water' ? '#fff' : '#12211c');
   });
-  h.tees.forEach((t, i) => { const p = T(t.center); s += `<rect x="${(parseFloat(X(p[0])) - 5).toFixed(1)}" y="${(parseFloat(Y(p[1])) - 5).toFixed(1)}" width="10" height="10" fill="#e2a33a" stroke="#12211c" stroke-width="1.2"/>`; });
+  h.tees.forEach(t => { const p = T(t.center); s += `<rect x="${(parseFloat(X(p[0])) - 5).toFixed(1)}" y="${(parseFloat(Y(p[1])) - 5).toFixed(1)}" width="10" height="10" fill="#e2a33a" stroke="#12211c" stroke-width="1.2"/>`; });
+  if(m.frame){ const c = T(m.frame.c); s += pinIcon(parseFloat(X(c[0])), parseFloat(Y(c[1]))); }
+  s += scaleBar(W, H, sc, unit);
+  return s + '</svg>';
+}
+/* green detail card: rotated to the line of play, with a real-scale yard grid, front/back, size, greenside hazards and (only if the user entered them) high/low points and slope arrows */
+function greenSVG(h, m, unit, satOrigin, gr, projOrigin){
+  if(!h.green || !m.frame) return '';
+  const kk = U_FACTOR[unit] || 1, unitM = unit === 'm' ? 1 : M_PER_YD, st = svgStyle(!!satOrigin), c = polyCentroid(h.green);
+  let a = [c[0] - m.tee[0], c[1] - m.tee[1]]; const mg = Math.hypot(a[0], a[1]) || 1; a = [a[0] / mg, a[1] / mg];
+  const o = orientDir(c, a), T = o.T, near = h.hazards.filter(z => dist(z.centroid, c) < 55);
+  const pts = h.green.map(T); near.forEach(z => z.ring.forEach(p => pts.push(T(p))));
+  let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
+  pts.forEach(p => { if(p[0] < umin) umin = p[0]; if(p[0] > umax) umax = p[0]; if(p[1] < vmin) vmin = p[1]; if(p[1] > vmax) vmax = p[1]; });
+  const pad = 7; umin -= pad; umax += pad; vmin -= pad; vmax += pad + 6;
+  const du = umax - umin, dv = vmax - vmin, sc = Math.min(300 / du, 290 / dv), W = du * sc, H = dv * sc;
+  const X = u => ((u - umin) * sc).toFixed(1), Y = v => ((vmax - v) * sc).toFixed(1), path = ring => 'M' + ring.map(T).map(p => X(p[0]) + ' ' + Y(p[1])).join('L') + 'Z';
+  const depthU = m.greenDepthYd * kk, step = depthU > 40 ? 10 : 5, stepM = step * unitM;
+  const img = satOrigin ? satImage(o, {umin, umax, vmin, vmax, sc}, satOrigin) : null;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" class="gsvg" role="img" aria-label="Green detail"><rect width="100%" height="100%" fill="${st.bg}"/>${img ? img.tag : ''}`;
+  near.forEach(z => { s += `<path d="${path(z.ring)}" ${z.kind === 'water' ? st.water : st.bk}/>`; });
+  s += `<path d="${path(h.green)}" ${st.gr}/>`;
+  const gl = satOrigin ? '#fff" stroke-opacity=".38' : '#12211c" stroke-opacity=".18';
+  for(let u = Math.ceil(umin / stepM) * stepM; u <= umax; u += stepM) s += `<line x1="${X(u)}" y1="0" x2="${X(u)}" y2="${H.toFixed(1)}" stroke="${gl}" stroke-width=".7"/>`;
+  for(let v = Math.ceil(vmin / stepM) * stepM; v <= vmax; v += stepM) s += `<line x1="0" y1="${Y(v)}" x2="${W.toFixed(1)}" y2="${Y(v)}" stroke="${gl}" stroke-width=".7"/>`;
+  const lab = (x, y, t, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor || 'middle'}" font-family="sans-serif" font-size="9" font-weight="700" fill="#fff" stroke="#12211c" stroke-width="2.4" paint-order="stroke">${esc(t)}</text>`;
+  if(m.frame.front){ const f = T(m.frame.front); s += lab(X(f[0]), (parseFloat(Y(f[1])) + 11).toFixed(1), 'FRONT'); }
+  if(m.frame.back){ const b = T(m.frame.back); s += lab(X(b[0]), (parseFloat(Y(b[1])) - 5).toFixed(1), 'BACK'); }
+  if(gr && projOrigin){
+    const pj = makeProj(projOrigin[0], projOrigin[1]), P = ll => { const q = pj.toXY(ll[1], ll[0]); return T(q); };
+    s += `<defs><marker id="gm" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7z" fill="#fff" stroke="#12211c" stroke-width=".6"/></marker></defs>`;
+    (gr.arrows || []).forEach(ar => { const p = P(ar.from), q = P(ar.to); s += `<line x1="${X(p[0])}" y1="${Y(p[1])}" x2="${X(q[0])}" y2="${Y(q[1])}" stroke="#12211c" stroke-width="3.4" stroke-opacity=".5"/><line x1="${X(p[0])}" y1="${Y(p[1])}" x2="${X(q[0])}" y2="${Y(q[1])}" stroke="#fff" stroke-width="1.8" marker-end="url(#gm)"/>`; });
+    const hl = (ll, txt, col) => { if(!ll) return ''; const p = P(ll); return `<g><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="8" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${X(p[0])}" y="${(parseFloat(Y(p[1])) + 3.5).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="800" fill="#fff">${txt}</text></g>`; };
+    s += hl(gr.hi, 'H', '#d9381e') + hl(gr.lo, 'L', '#2b6cb0');
+  }
+  const cc = T(m.frame.c); s += pinIcon(parseFloat(X(cc[0])), parseFloat(Y(cc[1])));
+  s += `<g font-family="sans-serif"><rect x="4" y="4" width="${Math.min(W - 8, 150).toFixed(0)}" height="17" rx="4" fill="#fff" fill-opacity=".88"/><text x="9" y="16" font-size="9.5" font-weight="700" fill="#12211c">${Math.round(m.greenDepthYd * kk)} deep × ${Math.round(m.greenWidthYd * kk)} wide ${unit === 'm' ? 'm' : 'yd'}</text></g>`;
+  s += `<g font-family="sans-serif"><rect x="4" y="${(H - 21).toFixed(1)}" width="${gr ? 128 : 70}" height="17" rx="4" fill="#fff" fill-opacity=".88"/><text x="9" y="${(H - 9).toFixed(1)}" font-size="9" fill="#12211c">grid ${step} ${unit === 'm' ? 'm' : 'yd'}${gr ? ' · H high L low' : ''}</text></g>`;
   return s + '</svg>';
 }
 
@@ -836,51 +948,73 @@ function officialFor(gh, teeName){
 }
 function renderBooklet(guide, measure, meta, opts){
   opts = opts || {};
-  const unit = opts.unit || 'yd', kk = U_FACTOR[unit] || 1, ul = unit === 'm' ? 'm' : 'yd';
+  const unit = opts.unit || 'yd', kk = U_FACTOR[unit] || 1, ul = unit === 'm' ? 'm' : 'yd', ud = opts.user || null;
   const Uv = v => (v == null || !isFinite(v)) ? '–' : Math.round(v * kk);
-  const g = guide || {}, c = g.course || {}, name = meta.name || c.name || 'Golf course';
+  const g = applyUserData(guide, ud) || {}, c = g.course || {}, name = meta.name || c.name || 'Golf course';
   const hM = (measure && measure.holes) || [], hG = Array.isArray(g.holes) ? g.holes : [];
+  const org = measure && measure.origin || null, satOrg = opts.sat && org ? org : null;
   const labels = Array.from(new Set(hM.map(h => h.number).concat(hG.map(h => String(h.number))))).sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || String(a).localeCompare(String(b)));
   const sc = g.scorecard || {}, scU = (sc.unit && /^m/i.test(sc.unit)) ? 1 / 0.9144 : 1;
   const flags = computeFlags(g, measure);
+  /* cover totals, taken from the same data the pages use */
+  const mapped = hM.filter(h => h.status === 'ok').length, pars = hM.map(h => h.par), parSum = hM.length && pars.every(p => p) ? pars.reduce((a, b) => a + b, 0) : (c.par || null);
+  const pt = opts.primaryTee || (hM[0] && hM[0].tees[0] && hM[0].tees[0].name) || '';
+  const lens = hM.map(h => { const t = h.tees.find(x => x.name === pt); return t ? t.along : null; });
+  const totLen = lens.length && lens.every(v => v) ? lens.reduce((a, b) => a + b, 0) : null;
+  const totals = [[hM.length || c.holes || null, 'holes'], [parSum, 'par'], [totLen == null ? null : Uv(totLen).toLocaleString('en'), ul + ' mapped' + (pt ? ' · ' + esc(pt) : '')], [hM.length ? mapped + '/' + hM.length : null, 'fully mapped']].filter(x => x[0] != null && x[0] !== '');
   let html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)} — Course Guide</title><style>
 @page{size:A5;margin:8mm}*{box-sizing:border-box}body{margin:0;font:11px/1.45 Georgia,serif;color:#1c2b24;background:#e7e3d3}
 .page{page-break-after:always;padding:7mm;min-height:194mm;background:#fbf8ee;position:relative}
 @media screen{.page{max-width:580px;margin:16px auto;box-shadow:0 2px 14px rgba(0,0,0,.28);border-radius:3px}}
 .cover{background:#153228;color:#f3efe2;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:6px}
 .cover h1{font:700 30px Georgia,serif;color:#e9c98a;margin:0}.cover .sub{letter-spacing:.2em;text-transform:uppercase;font-size:10px;opacity:.8}.cover .meta{font:11px system-ui,sans-serif;opacity:.8}
+.tot{display:flex;justify-content:center;gap:18px;margin-top:16px;flex-wrap:wrap}.tot div{font:10px system-ui,sans-serif;opacity:.85;text-transform:uppercase;letter-spacing:.06em}.tot b{display:block;font:700 22px Georgia,serif;color:#e9c98a;letter-spacing:0;text-transform:none}
 h2{font:700 18px Georgia,serif;color:#153228;margin:0 0 6px;border-bottom:2px solid #153228;padding-bottom:3px}
 h3{font:700 10px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#8a6a2a;margin:10px 0 4px}
 table{border-collapse:collapse;width:100%;font:10px/1.3 system-ui,sans-serif}th{text-align:left;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#8a6a2a;border-bottom:1px solid #b9b394;padding:2px 3px}td{padding:2px 3px;border-bottom:1px solid #e1dcc4}td.n,th.n{text-align:right}
 .hhead{display:flex;align-items:baseline;gap:10px;border-bottom:2px solid #153228;padding-bottom:3px;margin-bottom:7px}.hno{font:700 36px Georgia,serif;color:#153228;line-height:1}.hmeta{font:600 11px system-ui,sans-serif}.hnick{font-style:italic;margin-left:auto;opacity:.75}
-.hbody{display:grid;grid-template-columns:41% 1fr;gap:8px}.hsvg{width:100%;height:auto;border:1px solid #9aa98a;border-radius:3px;display:block}
+.hbody{display:grid;grid-template-columns:41% 1fr;gap:8px}.hsvg{width:100%;height:auto;border:1px solid #9aa98a;border-radius:3px;display:block}.gsvg{width:100%;max-width:230px;height:auto;border:1px solid #9aa98a;border-radius:3px;display:block;margin-top:5px}
 .strat{margin-top:7px;border-left:3px solid #d3a25c;padding-left:8px}.strat p{margin:3px 0}.strat b{color:#153228;font-family:system-ui,sans-serif;font-size:9px;text-transform:uppercase;letter-spacing:.06em}
-.tip{background:#f1e7c8;border-radius:3px;padding:4px 7px;margin-top:5px;font-style:italic}.warn{background:#f6d9cf;color:#7a2a18;border-radius:3px;padding:4px 7px;margin-top:5px;font:10px system-ui,sans-serif}
+.tip{background:#f1e7c8;border-radius:3px;padding:4px 7px;margin-top:5px;font-style:italic}.warn{background:#f6d9cf;color:#7a2a18;border-radius:3px;padding:4px 7px;margin-top:5px;font:10px system-ui,sans-serif}.mine{background:#e8efe0;border-radius:3px;padding:3px 7px;margin-top:5px;font:9.5px system-ui,sans-serif}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}.small{font:9px system-ui,sans-serif;opacity:.7;margin-top:3px}ul{margin:3px 0;padding-left:16px}li{margin:2px 0}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;font:10px system-ui,sans-serif}.leg div{display:flex;align-items:center;gap:7px}.leg svg{flex:none}
 </style></head><body>`;
-  html += `<section class="page cover"><div class="sub">Course Guide</div><h1>${esc(name)}</h1><div class="meta">${esc(meta.location || c.location || '')}</div><div class="meta">${esc(meta.website || c.website || '')}</div><div class="meta" style="margin-top:14px">Distances in ${unit === 'm' ? 'metres' : 'yards'} · prepared ${todayStr()}</div></section>`;
+  html += `<section class="page cover"><div class="sub">Course Guide</div><h1>${esc(name)}</h1><div class="meta">${esc(meta.location || c.location || '')}</div><div class="meta">${esc(meta.website || c.website || '')}</div>${totals.length ? `<div class="tot">${totals.map(t => `<div><b>${esc(t[0])}</b>${t[1]}</div>`).join('')}</div>` : ''}<div class="meta" style="margin-top:14px">Distances in ${unit === 'm' ? 'metres' : 'yards'} · prepared ${todayStr()}</div></section>`;
   html += `<section class="page"><h2>The course</h2>${c.summary ? `<p>${esc(c.summary)}</p>` : ''}<table><tbody>`;
   [['Architect', c.architect], ['Opened', c.opened], ['Holes', c.holes || hM.length || null], ['Par', c.par], ['Access', c.access], ['Greens', c.turf && c.turf.greens], ['Fairways', c.turf && c.turf.fairways]].forEach(r => { if(r[1]) html += `<tr><td><b>${r[0]}</b></td><td>${esc(r[1])}</td></tr>`; });
   html += `</tbody></table>`;
   if(Array.isArray(sc.tees) && sc.tees.length){
     html += `<h3>Tees</h3><table><thead><tr><th>Tee</th><th class="n">Par</th><th class="n">Rating</th><th class="n">Slope</th><th class="n">Total (${ul})</th></tr></thead><tbody>` +
-      sc.tees.map(t => `<tr><td>${esc(t.name)}${t.colour ? ' (' + esc(t.colour) + ')' : ''}</td><td class="n">${esc(t.par == null ? '–' : t.par)}</td><td class="n">${esc(t.rating == null ? '–' : t.rating)}</td><td class="n">${esc(t.slope == null ? '–' : t.slope)}</td><td class="n">${t.total == null ? '–' : Uv(Number(t.total) * scU)}</td></tr>`).join('') + `</tbody></table>`;
+      sc.tees.map(t => `<tr><td><span class="dot" style="background:${teeColour(t.colour || t.name)}"></span>${esc(t.name)}${t.colour ? ' (' + esc(t.colour) + ')' : ''}</td><td class="n">${esc(t.par == null ? '–' : t.par)}</td><td class="n">${esc(t.rating == null ? '–' : t.rating)}</td><td class="n">${esc(t.slope == null ? '–' : t.slope)}</td><td class="n">${t.total == null ? '–' : Uv(Number(t.total) * scU)}</td></tr>`).join('') + `</tbody></table>`;
   }
   if(Array.isArray(g.local_rules) && g.local_rules.length) html += `<h3>Local rules and notes</h3><ul>${g.local_rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
-  html += `<h3>How to read this guide</h3><p class="small">Schematics are drawn from OpenStreetMap data with the tee at the bottom. Cream pills are distances to the front of the green; sand and blue pills are the distance from the primary tee to the near edge of a bunker or water. Orange squares are tee boxes. Hazard tables list front and back edges from the primary tee. Courses can change; always check local conditions.</p></section>`;
+  /* legend */
+  const sw = (fill, stroke, inner) => `<svg width="24" height="15" viewBox="0 0 24 15"><rect x="1" y="1" width="22" height="13" rx="2.5" fill="${fill}" stroke="${stroke}"/>${inner || ''}</svg>`;
+  const pillSw = (fill, col, t) => `<svg width="24" height="15" viewBox="0 0 24 15"><rect x="1" y="1" width="22" height="13" rx="6.5" fill="${fill}" stroke="rgba(0,0,0,.45)"/><text x="12" y="11" text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="${col}">${t}</text></svg>`;
+  const teeSeen = {}; hM.forEach(h => h.tees.forEach(t => { const n = t.name.replace(/ \(\d+\)$/, ''); teeSeen[n] = (teeSeen[n] || 0) + 1; }));
+  const teeNamesL = Object.keys(teeSeen).slice(0, 8);
+  html += `<h3>Legend</h3><div class="leg">
+<div>${sw('#a9d19a', '#86b877')}Fairway</div><div>${sw('#f1e2b5', '#c9a864')}Bunker</div>
+<div>${sw('#86b8e0', '#5a97c8')}Water</div><div>${sw('#6fb27a', '#3f8750')}Green</div>
+<div>${sw('#fff', '#fff', '<rect x="7" y="3" width="10" height="9" fill="#e2a33a" stroke="#12211c"/>')}Tee box</div><div><svg width="24" height="15" viewBox="0 0 24 15"><line x1="8" y1="14" x2="8" y2="2" stroke="#12211c" stroke-width="1.5"/><path d="M8 2l10 4l-10 4z" fill="#d9381e"/></svg>Pin (green centre)</div>
+<div>${pillSw('#f3efe2', '#12211c', '150')}Distance to front of green</div><div>${pillSw('#e9c98a', '#12211c', '285')}Tee to near edge of bunker</div>
+<div>${pillSw('#4d8fd1', '#fff', '240')}Tee to near edge of water</div><div><svg width="24" height="15" viewBox="0 0 24 15"><line x1="1" y1="8" x2="23" y2="8" stroke="#12211c" stroke-dasharray="4 3"/></svg>Line of play</div>
+<div><svg width="24" height="15" viewBox="0 0 24 15"><circle cx="12" cy="8" r="6" fill="none" stroke="#12211c" stroke-dasharray="2 2"/></svg>Range rings 250 to 50</div><div><svg width="24" height="15" viewBox="0 0 24 15"><path d="M2 12V8H20V12" fill="none" stroke="#12211c" stroke-width="1.6"/></svg>Scale bar</div>
+</div>${teeNamesL.length ? `<h3>Tees on the map</h3><div class="leg">${teeNamesL.map(n => `<div><span class="dot" style="background:${teeColour(n)};border:1px solid #888"></span>${esc(n)} <span class="small" style="margin:0">(${teeSeen[n]} holes)</span></div>`).join('')}</div>` : ''}<p class="small">Schematics are drawn from OpenStreetMap data with the tee at the bottom${satOrg ? '; the photo behind each hole is Esri World Imagery and needs an internet connection when the guide is opened or printed' : ''}. Hazard tables list front and back edges from the primary tee. Courses change; always check local conditions.</p></section>`;
 
   labels.forEach(lb => {
     const gm = hM.find(h => h.number === lb), gg = hG.find(h => String(h.number) === lb) || null, st = (gg && gg.strategy) || {};
+    const uh = ud && ud.holes.find(x => String(x.n) === lb) || null;
     let ti = 0; if(gm && opts.primaryTee){ const i = gm.tees.findIndex(t => t.name === opts.primaryTee); if(i >= 0) ti = i; }
     const tname = gm && gm.tees[ti] ? gm.tees[ti].name : '';
-    let svg = '';
-    if(gm && gm.geo){ try{ const hh = rehydrate(gm.geo); svg = holeSVG(hh, measureHole(hh, ti), unit); }catch(e){ svg = ''; } }
+    let svg = '', gsv = '';
+    if(gm && gm.geo){ try{ const hh = rehydrate(gm.geo), mm = measureHole(hh, ti); svg = holeSVG(hh, mm, unit, satOrg); gsv = greenSVG(hh, mm, unit, satOrg, uh && uh.gr, org); }catch(e){ svg = ''; gsv = ''; } }
     const par = (gg && gg.par) || (gm && gm.par);
-    html += `<section class="page"><div class="hhead"><div class="hno">${esc(lb)}</div><div class="hmeta">${par ? 'Par ' + esc(par) : ''}${gg && gg.stroke_index ? ' · SI ' + esc(gg.stroke_index) : (gm && gm.hcp ? ' · SI ' + esc(gm.hcp) : '')}</div>${gg && gg.nickname ? `<div class="hnick">${esc(gg.nickname)}</div>` : ''}</div><div class="hbody"><div>${svg || '<div class="small">No schematic: this hole was not measured.</div>'}</div><div>`;
+    html += `<section class="page"><div class="hhead"><div class="hno">${esc(lb)}</div><div class="hmeta">${par ? 'Par ' + esc(par) : ''}${gg && gg.stroke_index ? ' · SI ' + esc(gg.stroke_index) : (gm && gm.hcp ? ' · SI ' + esc(gm.hcp) : '')}</div>${(gg && gg.nickname) || (uh && uh.name) ? `<div class="hnick">${esc((gg && gg.nickname) || uh.name)}</div>` : ''}</div><div class="hbody"><div>${svg || '<div class="small">No schematic: this hole was not measured.</div>'}</div><div>`;
     if(gm){
       html += `<h3 style="margin-top:0">Yardages (${ul})</h3><table><thead><tr><th>Tee</th><th class="n">Card</th><th class="n">Mapped</th></tr></thead><tbody>` +
         gm.tees.map(t => { const o = officialFor(gg, t.name); return `<tr><td>${esc(t.name)}</td><td class="n">${o == null ? '–' : Uv(o * scU)}</td><td class="n">${Uv(t.along)}</td></tr>`; }).join('') + `</tbody></table>`;
-      if(gm.green) html += `<h3>Green</h3><div class="small" style="opacity:1;font-size:10px">Depth ${Uv(gm.green.depth)} × width ${Uv(gm.green.width)} ${ul}${gm.tees[ti] && gm.tees[ti].front != null ? `<br>From ${esc(tname)}: front ${Uv(gm.tees[ti].front)} · centre ${Uv(gm.tees[ti].centre)} · back ${Uv(gm.tees[ti].back)}` : ''}</div>`;
+      if(gm.green) html += `<h3>Green</h3><div class="small" style="opacity:1;font-size:10px">Depth ${Uv(gm.green.depth)} × width ${Uv(gm.green.width)} ${ul}${gm.tees[ti] && gm.tees[ti].front != null ? `<br>From ${esc(tname)}: front ${Uv(gm.tees[ti].front)} · centre ${Uv(gm.tees[ti].centre)} · back ${Uv(gm.tees[ti].back)}` : ''}</div>` + gsv;
       const hz = (gm.hz && gm.hz[tname]) || [];
       if(hz.length) html += `<h3>Hazards from ${esc(tname)}</h3><table><thead><tr><th></th><th>Side</th><th class="n">Front</th><th class="n">Back</th><th class="n">To grn</th></tr></thead><tbody>` +
         hz.slice(0, 12).map(z => `<tr><td><span class="dot" style="background:${z.k === 'water' ? '#4d8fd1' : '#d3a25c'}"></span>${z.k === 'water' ? 'Water' : 'Bunker'}${z.gs ? '*' : ''}</td><td>${esc(z.s)}${Uv(z.off)}</td><td class="n"><b>${Uv(z.f)}</b></td><td class="n">${Uv(z.b)}</td><td class="n">${Uv(z.g)}</td></tr>`).join('') + `</tbody></table><div class="small">* greenside. Side is left/right with the offset from the centreline.</div>`;
@@ -892,6 +1026,13 @@ table{border-collapse:collapse;width:100%;font:10px/1.3 system-ui,sans-serif}th{
       html += `<div class="strat">` + [['Tee', st.tee], ['Approach', st.approach], ['Green', st.green], ['Miss', st.miss]].filter(r => r[1]).map(r => `<p><b>${r[0]}</b> ${esc(r[1])}</p>`).join('') + `</div>`;
     }
     if(st.tip) html += `<div class="tip">${esc(st.tip)}</div>`;
+    if(uh && (uh.tees.length || uh.green_notes || uh.landing_zones)){
+      const bits = [];
+      if(uh.tees.length) bits.push('Scorecard in your records: ' + uh.tees.map(t => esc(t.name) + ' ' + Uv(t.yd)).join(' · ') + ' ' + ul);
+      if(uh.landing_zones && uh.landing_zones.length) bits.push('Landing zones: ' + uh.landing_zones.map(z => esc(z.name || 'zone') + (z.carry_yd ? ' ' + Uv(z.carry_yd) : '')).join(' · '));
+      if(uh.green_notes) bits.push('Green notes: ' + esc(uh.green_notes));
+      html += `<div class="mine">${bits.join('<br>')}</div>`;
+    }
     const notes = [];
     if(gm && gm.status !== 'ok') notes.push('Map data incomplete (' + gm.missing.join(', ') + '): some figures are unavailable.');
     if(gg && gg.flags && gg.flags.length) notes.push(gg.flags.join('; '));
@@ -935,7 +1076,7 @@ let settings = Object.assign({}, DEFAULT_SETTINGS, LS.get('cgs:settings', {}));
 let playbook = LS.get('cgs:playbook', null) || DEFAULT_PLAYBOOK;
 let jobs = LS.get('cgs:jobs', []);
 let C = null;   // current course: {key, course, cand, fields, notes, measure}
-let gen = {unit: settings.unit, primaryTee: '', audience: 'All golfers', extra: '', model: settings.model, useSearch: settings.useSearch};
+let gen = {unit: settings.unit, primaryTee: '', audience: 'All golfers', extra: '', model: settings.model, useSearch: settings.useSearch, sat: true};
 const saveJobs = () => { jobs = jobs.slice(0, 14); LS.set('cgs:jobs', jobs); updateBadge(); };
 const saveC = () => { if(C) LS.set('cgs:course:' + C.key, {course: C.course, cand: C.cand, fields: C.fields, notes: C.notes}); };
 
@@ -943,7 +1084,7 @@ const saveC = () => { if(C) LS.set('cgs:course:' + C.key, {course: C.course, can
 function go(v){
   document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'v-' + v);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  if(v === 'verify') renderVerify(); if(v === 'gen') renderGen(); if(v === 'queue') renderQueue(); if(v === 'set') renderSettings(); if(v === 'find') renderRecent();
+  if(v === 'verify') renderVerify(); if(v === 'gen') renderGen(); if(v === 'queue') renderQueue(); if(v === 'set') renderSettings(); if(v === 'find'){ renderRecent(); renderMine(); }
   window.scrollTo(0, 0);
 }
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if(b) go(b.dataset.view); });
@@ -973,15 +1114,42 @@ async function fetchElements(course){
   }
   return els;
 }
+/* built-in list of ~5,000 real courses worldwide (from your Course Guide Creator repo); instant, and a fallback if OpenStreetMap search is busy */
+const CourseIndex = {
+  data: null, p: null,
+  norm(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); },
+  load(){
+    if(this.p) return this.p;
+    const urls = ['data/golf-courses.json', 'https://decastrosilvarecruiting.github.io/Course-Guide-Creator/data/golf-courses.json'];
+    this.p = (async () => { for(const u of urls){ try{ const r = await fetch(u); if(r.ok){ const d = await r.json(); if(Array.isArray(d) && d.length){ d.forEach(c => { c._n = this.norm(c.name); }); this.data = d; return d; } } }catch(e){ /* try next */ } } this.data = []; return []; })();
+    return this.p;
+  },
+  async search(q, limit){
+    const data = await this.load(), ql = this.norm(q); if(!ql || !data.length) return [];
+    const toks = ql.split(' '), out = [];
+    for(const c of data){ const n = c._n; let sc; if(n === ql) sc = 0; else if(n.startsWith(ql)) sc = 1; else if(n.includes(ql)) sc = 2; else if(toks.length > 1 && toks.every(x => n.includes(x))) sc = 3; else continue; out.push({c, sc, d: n.length - ql.length}); }
+    out.sort((a, b) => a.sc - b.sc || a.d - b.d);
+    return out.slice(0, limit).map(({c}) => ({osmType: null, osmId: null, lat: c.lat, lon: c.lon, name: c.name, display: c.name + ' · ' + c.lat.toFixed(3) + ', ' + c.lon.toFixed(3), type: 'golf_course', cat: 'leisure', tags: {}, src: 'index'}));
+  }
+};
 async function searchCourses(name, loc){
   const run = async q => {
     const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&extratags=1&q=' + encodeURIComponent(q));
     if(!r.ok) throw new Error('Nominatim ' + r.status); return r.json();
   };
-  let j = await run(loc ? name + ', ' + loc : name);
-  if(!j.length && loc) j = await run(name);
-  return j.map(x => ({osmType: x.osm_type, osmId: x.osm_id, lat: +x.lat, lon: +x.lon, name: x.name || String(x.display_name).split(',')[0], display: x.display_name, type: x.type, cat: x.category || x.class, tags: x.extratags || {}}))
-    .sort((a, b) => (b.type === 'golf_course') - (a.type === 'golf_course'));
+  const lp = CourseIndex.search(name, 6); let remote = [], note = '', failed = null;
+  try{
+    let j = await run(loc ? name + ', ' + loc : name);
+    if(!j.length && loc) j = await run(name);
+    remote = j.map(x => ({osmType: x.osm_type, osmId: x.osm_id, lat: +x.lat, lon: +x.lon, name: x.name || String(x.display_name).split(',')[0], display: x.display_name, type: x.type, cat: x.category || x.class, tags: x.extratags || {}}));
+  }catch(err){ failed = err; }
+  const local = await lp, near = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lon - b.lon) * 111000 * Math.cos(a.lat * Math.PI / 180)) < 600;
+  const rGolf = remote.filter(x => x.type === 'golf_course'), rOther = remote.filter(x => x.type !== 'golf_course');
+  const extra = local.filter(l => !rGolf.some(r => near(l, r)));
+  if(failed && !extra.length) throw failed;
+  if(failed) note = 'OpenStreetMap search is busy (' + failed.message + '), so these come from the built-in course list only.';
+  const list = (loc ? rGolf.concat(rOther).concat(extra) : rGolf.concat(extra).concat(rOther)).slice(0, 10);
+  return {list, note};
 }
 async function resolveCourse(c){
   let course = null;
@@ -992,9 +1160,10 @@ async function resolveCourse(c){
   if(!course){
     const d = await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:3000,${c.lat},${c.lon});relation["leisure"="golf_course"](around:3000,${c.lat},${c.lon}););out tags center;`, 40000);
     const ln = c.name.toLowerCase(), els = (d.elements || []).slice();
+    const dd = e => e.center ? Math.hypot((e.center.lat - c.lat) * 111000, (e.center.lon - c.lon) * 111000 * Math.cos(c.lat * Math.PI / 180)) : 1e9;
     const sc = e => { const n = (e.tags && e.tags.name || '').toLowerCase(); return n && (n.includes(ln) || ln.includes(n)) ? 0 : 1; };
-    els.sort((a, b) => sc(a) - sc(b));
-    if(els[0] && sc(els[0]) === 0){ const e = els[0]; course = {type: e.type, id: e.id, name: e.tags.name, lat: e.center ? e.center.lat : c.lat, lon: e.center ? e.center.lon : c.lon, tags: e.tags || {}}; }
+    els.sort((a, b) => sc(a) - sc(b) || dd(a) - dd(b));
+    if(els[0] && (sc(els[0]) === 0 || dd(els[0]) < 800)){ const e = els[0]; course = {type: e.type, id: e.id, name: (e.tags && e.tags.name) || c.name, lat: e.center ? e.center.lat : c.lat, lon: e.center ? e.center.lon : c.lon, tags: e.tags || {}}; }
   }
   return course || {type: null, id: null, name: c.name, lat: c.lat, lon: c.lon, tags: {}};
 }
@@ -1006,10 +1175,10 @@ $('findForm').addEventListener('submit', async e => {
   const name = $('fName').value.trim(), loc = $('fLoc').value.trim(); if(!name) return;
   $('fBtn').disabled = true; $('fStatus').className = 'hint'; $('fStatus').textContent = 'Searching OpenStreetMap…'; $('cands').innerHTML = '';
   try{
-    cands = await searchCourses(name, loc);
+    const sr = await searchCourses(name, loc); cands = sr.list;
     if(!cands.length){ $('fStatus').textContent = 'No matches. Try the club’s name with just the city, or without "golf club".'; return; }
-    $('fStatus').textContent = cands.length + ' possible match(es). Pick the right one.';
-    $('cands').innerHTML = cands.map((c, i) => `<div class="cand"><div><div class="t">${esc(c.name)}${c.type === 'golf_course' ? '<span class="tag ok">golf course</span>' : `<span class="tag">${esc(c.type)}</span>`}${c.tags.website ? '<span class="tag sand">website</span>' : ''}</div><div class="s">${esc(c.display)}</div></div><button class="btn primary sm" data-pick="${i}">Use this</button></div>`).join('');
+    $('fStatus').textContent = cands.length + ' possible match(es). Pick the right one.' + (sr.note ? ' ' + sr.note : '');
+    $('cands').innerHTML = cands.map((c, i) => `<div class="cand"><div><div class="t">${esc(c.name)}${c.type === 'golf_course' ? '<span class="tag ok">golf course</span>' : `<span class="tag">${esc(c.type)}</span>`}${c.tags.website ? '<span class="tag sand">website</span>' : ''}${c.src === 'index' ? '<span class="tag sand">course list</span>' : ''}</div><div class="s">${esc(c.display)}</div></div><button class="btn primary sm" data-pick="${i}">Use this</button></div>`).join('');
   }catch(err){ $('fStatus').className = 'hint err'; $('fStatus').textContent = 'Search failed (' + err.message + '). The free OpenStreetMap servers are sometimes busy — try again in a moment.'; }
   finally{ $('fBtn').disabled = false; }
 });
@@ -1020,13 +1189,39 @@ $('cands').addEventListener('click', async e => {
   catch(err){ toast('Could not load that course: ' + err.message, true); b.disabled = false; b.textContent = 'Use this'; }
 });
 function courseKey(c, course){ return course.id ? course.type + '/' + course.id : 'nom/' + c.osmType + '/' + c.osmId; }
-function openCourse(cand, course){
+function openCourse(cand, course, ud){
   const key = courseKey(cand, course), saved = LS.get('cgs:course:' + key, null);
-  C = {key, course, cand, fields: saved ? saved.fields : buildFields(cand, course), notes: saved ? saved.notes : '', measure: LS.get('cgs:measure:' + key, null)};
+  C = {key, course, cand, fields: saved ? saved.fields : buildFields(cand, course), notes: saved ? saved.notes : '', measure: LS.get('cgs:measure:' + key, null), user: ud || LS.get('cgs:user:' + key, null)};
+  if(ud){
+    LS.set('cgs:user:' + key, ud);
+    const ps = ud.holes.map(h => h.par);
+    if(ud.holes.length === 18 && ps.every(Boolean) && !C.fields.par.value){ C.fields.par.value = String(ps.reduce((a, b) => a + b, 0)); C.fields.par.source = 'Your records'; }
+  }
   gen.primaryTee = ''; saveC();
   const idx = LS.get('cgs:index', []).filter(x => x.key !== key); idx.unshift({key, name: C.fields.name.value, t: Date.now()}); LS.set('cgs:index', idx.slice(0, 12));
   go('verify');
 }
+let mineRecs = [];
+function cgcRecords(){
+  const out = [];
+  try{ for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.indexOf('cgc:course:') === 0){ try{ const r = JSON.parse(localStorage.getItem(k)); if(r && r.course_name && Array.isArray(r.holes)) out.push(r); }catch(e){ /* skip */ } } } }catch(e){ /* storage blocked */ }
+  out.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))); return out;
+}
+function renderMine(){
+  const el = $('mine'); mineRecs = cgcRecords();
+  if(!mineRecs.length){ el.className = 'hint'; el.textContent = 'None found. Courses you saved in the Course Guide Creator app appear here when you open Studio from the same web address, in the same browser (your GitHub Pages site).'; return; }
+  el.className = ''; el.innerHTML = mineRecs.map((r, i) => { const u = userDataFor(r), n = u ? u.holes.length : 0; return `<div class="cand"><div><div class="t">${esc(r.course_name)}</div><div class="s">${esc(r.location || '')} · ${n} hole(s) with your own data</div></div><button class="btn primary sm" data-mine="${i}">Use this</button></div>`; }).join('');
+}
+$('mine').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-mine]'); if(!b) return;
+  const r = mineRecs[+b.dataset.mine]; if(!r) return;
+  if(r.lat == null || r.lon == null) return toast('That saved course has no location.', true);
+  b.disabled = true; b.textContent = 'Loading…';
+  try{
+    const c = {osmType: r.osm_type || null, osmId: r.osm_id || null, lat: +r.lat, lon: +r.lon, name: r.course_name, display: r.location || r.course_name, type: 'golf_course', cat: 'leisure', tags: {}};
+    openCourse(c, await resolveCourse(c), userDataFor(r));
+  }catch(err){ toast('Could not load that course: ' + err.message, true); b.disabled = false; b.textContent = 'Use this'; }
+});
 function renderRecent(){
   const idx = LS.get('cgs:index', []); const el = $('recent');
   if(!idx.length){ el.className = 'hint'; el.textContent = 'Nothing yet.'; return; }
@@ -1035,7 +1230,7 @@ function renderRecent(){
 $('recent').addEventListener('click', e => {
   const b = e.target.closest('button[data-open]'); if(!b) return;
   const key = b.dataset.open, saved = LS.get('cgs:course:' + key, null); if(!saved){ toast('That course record is gone.', true); return; }
-  C = {key, course: saved.course, cand: saved.cand, fields: saved.fields, notes: saved.notes, measure: LS.get('cgs:measure:' + key, null)}; go('verify');
+  C = {key, course: saved.course, cand: saved.cand, fields: saved.fields, notes: saved.notes, measure: LS.get('cgs:measure:' + key, null), user: LS.get('cgs:user:' + key, null)}; go('verify');
 });
 
 /* ---- Step 2: Verify ---- */
@@ -1071,6 +1266,7 @@ function renderVerify(){
       <div class="btns"><button class="btn" id="btnPre">Ask Claude to verify &amp; fill gaps</button></div>
     </div>
     ${sugg}
+    ${C.user ? `<div class="card"><h3>Your own data (from Course Guide Creator)</h3><div class="hint">${C.user.holes.length} hole(s) with par, yardages, hazards or notes are sent to Claude as your own observations. ${C.user.holes.filter(h => h.gr).length} hole(s) have slope arrows or high/low points, which are drawn on the green cards.</div><div class="btns"><button class="btn sm" id="btnDropUser">Don’t use it</button></div></div>` : ''}
     <div class="card"><h3>Course geometry (OpenStreetMap)</h3>
       <div class="hint">Measures every hole it can find: playing length per tee, green front/centre/back, green size, fairway widths and hazard distances. This is what the guide's numbers come from.</div>
       <div class="btns"><button class="btn primary" id="btnMeasure" ${C.course.id ? '' : 'disabled'}>${m ? 'Re-run auto-measure' : 'Auto-measure holes'}</button></div>
@@ -1109,6 +1305,7 @@ $('v-verify').addEventListener('click', async e => {
     f.value = f.kind === 'url' ? normUrl(s.value) : String(s.value); f.source = 'Claude'; f.verified = false; saveC(); return renderVerify();
   }
   if(t.id === 'btnPre') return enqueue('preflight');
+  if(t.id === 'btnDropUser'){ C.user = null; LS.set('cgs:user:' + C.key, null); return renderVerify(); }
   if(t.id === 'btnMeasure') return runMeasure();
 });
 $('v-verify').addEventListener('blur', e => { if(e.target.id === 'vNotes'){ C.notes = e.target.value; saveC(); } }, true);
@@ -1119,7 +1316,7 @@ async function runMeasure(){
     const els = await fetchElements(C.course); st.textContent = 'Measuring…';
     const proj = makeProj(C.course.lat, C.course.lon), holes = assembleHoles(els, proj);
     if(!holes.length){ st.className = 'hint err'; st.textContent = 'No holes (golf=hole lines) are mapped for this course in OpenStreetMap, so nothing could be measured. The guide will be research-only.'; return; }
-    C.measure = {generated: new Date().toISOString(), source: 'OpenStreetMap', holes: compactMeasure(holes)};
+    C.measure = {generated: new Date().toISOString(), source: 'OpenStreetMap', origin: [C.course.lat, C.course.lon], holes: compactMeasure(holes)};
     LS.set('cgs:measure:' + C.key, C.measure);
     if(!C.fields.holes.value){ C.fields.holes.value = String(holes.length); C.fields.holes.source = 'OSM (counted)'; }
     if(!C.fields.par.value && C.measure.holes.every(h => h.par)){ C.fields.par.value = String(C.measure.holes.reduce((a, h) => a + h.par, 0)); C.fields.par.source = 'OSM (sum of hole par)'; }
@@ -1131,7 +1328,7 @@ async function runMeasure(){
 /* ---- Step 3: Generate ---- */
 function genPacketCtx(){
   return {fields: C.fields, notes: C.notes, measure: C.measure, unit: gen.unit, primaryTee: gen.primaryTee || (C.measure && C.measure.holes[0] && C.measure.holes[0].tees[0] ? C.measure.holes[0].tees[0].name : ''),
-    audience: gen.audience, extra: gen.extra, useSearch: gen.useSearch, playbook};
+    audience: gen.audience, extra: gen.extra, useSearch: gen.useSearch, playbook, user: C.user};
 }
 /* tee names that have hazard data (these can be the primary tee) */
 function teeNames(){ const s = []; if(C.measure) C.measure.holes.forEach(h => Object.keys(h.hz || {}).forEach(n => { if(s.indexOf(n) < 0) s.push(n); })); return s; }
@@ -1157,6 +1354,7 @@ function renderGen(){
       </div>
       <label class="lbl">Extra instructions (optional)</label><textarea id="gExtra" placeholder="e.g. keep each hole under 60 words; emphasise wind">${esc(gen.extra)}</textarea>
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="gSearch" ${gen.useSearch ? 'checked' : ''}> Let Claude research the web (scorecard, ratings, architect, local rules)</label>
+      ${C.measure ? `<label class="chk" style="margin-top:6px"><input type="checkbox" id="gSat" ${gen.sat ? 'checked' : ''}> Satellite photo behind each hole and green (loaded from Esri when the guide is opened or printed)</label>` : ''}
       <div class="btns"><button class="btn primary" id="gGo" ${ok ? '' : 'disabled'}>Add to Claude queue</button><button class="btn" id="gPrev">Preview the command</button></div>
       <div class="hint" id="gHint">${settings.apiKey ? 'An API key is saved, so the job will run automatically.' : 'No API key saved: the job will wait in the queue for you to copy it into Claude and paste the reply back (no key needed).'}</div>
       <div id="gPrevBox" hidden><pre class="cmd" id="gPrevTxt"></pre><div class="btns"><button class="btn sm" id="gCopy">Copy command</button></div><div class="hint" id="gTok"></div></div>
@@ -1164,7 +1362,7 @@ function renderGen(){
 }
 $('v-gen').addEventListener('change', e => {
   const m = {gModel: 'model', gUnit: 'unit', gTee: 'primaryTee', gAud: 'audience', gExtra: 'extra'}[e.target.id];
-  if(m) gen[m] = e.target.value; if(e.target.id === 'gSearch') gen.useSearch = e.target.checked;
+  if(m) gen[m] = e.target.value; if(e.target.id === 'gSearch') gen.useSearch = e.target.checked; if(e.target.id === 'gSat') gen.sat = e.target.checked;
 });
 $('v-gen').addEventListener('click', e => {
   const t = e.target;
@@ -1181,7 +1379,7 @@ function enqueue(kind, revision){
   if(kind === 'preflight'){ packet = buildPreflightPacket({fields, notes: C.notes}); model = settings.preflightModel; }
   else { if(revision){ ctx.prev = revision.prev; ctx.answers = revision.answers; } packet = buildBuildPacket(ctx); model = gen.model; }
   const job = {id: uid(), kind, courseKey: C.key, courseName: fields.name.value, created: Date.now(), model, status: settings.apiKey ? 'queued' : 'manual', packet,
-    useSearch: kind === 'preflight' ? true : gen.useSearch, opts: {unit: gen.unit, primaryTee: ctx.primaryTee}, revision: !!revision, result: null};
+    useSearch: kind === 'preflight' ? true : gen.useSearch, opts: {unit: gen.unit, primaryTee: ctx.primaryTee, sat: !!gen.sat}, revision: !!revision, result: null};
   jobs.unshift(job); saveJobs(); toast(settings.apiKey ? 'Added to the Claude queue.' : 'Added — copy it into Claude, then paste the reply.');
   go('queue'); pump();
 }
@@ -1247,19 +1445,20 @@ function openResult(job){
   $('mTabs').innerHTML = tabs.map((t, i) => `<button data-tab="${t}" class="${i === 0 ? 'on' : ''}">${t}</button>`).join('');
   showTab(tabs[0]);
 }
+function bookOpts(job){ return Object.assign({}, job.opts, {user: LS.get('cgs:user:' + job.courseKey, null)}); }
 function jobMeasure(job){ return job.courseKey === (C && C.key) ? C.measure : LS.get('cgs:measure:' + job.courseKey, null); }
 function showTab(t){
   const job = modalJob, r = job.result, g = r.json, body = $('mBody'), measure = jobMeasure(job), meta = {name: job.courseName};
   document.querySelectorAll('#mTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   const saved = LS.get('cgs:course:' + job.courseKey, null); if(saved){ meta.location = saved.fields.address && saved.fields.address.value; meta.website = saved.fields.website && saved.fields.website.value; }
   if(t === 'Guide'){
-    body.innerHTML = `<div class="btns" style="margin:0 0 10px"><button class="btn primary sm" id="mPrint">Print / save as PDF</button><button class="btn sm" id="mHtml">Download HTML</button><button class="btn sm" id="mJson">Download JSON</button></div><div style="height:calc(100% - 46px)"><iframe id="bookFrame"></iframe></div>`;
-    $('bookFrame').srcdoc = renderBooklet(g, measure, meta, job.opts);
+    body.innerHTML = `<div class="btns" style="margin:0 0 10px"><button class="btn primary sm" id="mPrint">Print / save as PDF</button><button class="btn sm" id="mHtml">Download HTML</button><button class="btn sm" id="mJson">Download JSON</button>${measure && measure.origin ? `<label class="chk" style="margin-left:6px"><input type="checkbox" id="mSat" ${job.opts.sat ? 'checked' : ''}> satellite photos</label>` : ''}</div><div style="height:calc(100% - 46px)"><iframe id="bookFrame"></iframe></div>`;
+    $('bookFrame').srcdoc = renderBooklet(g, measure, meta, bookOpts(job));
   } else if(t === 'Questions'){
     const qs = g.open_questions || [];
     body.innerHTML = qs.length ? `<div class="card"><h3>Claude needs this to finish properly</h3>${qs.map((q, i) => `<label class="lbl">${esc(q.question)}${q.blocking ? ' <span class="tag warn">blocking</span>' : ''}<br><span style="opacity:.7">${esc(q.why || '')}</span></label><input data-q="${i}" placeholder="Your answer (leave blank to skip)">`).join('')}<div class="btns"><button class="btn primary" id="mRevise">Re-run with my answers</button></div></div>` : '<div class="card"><p>No open questions. Claude had what it needed.</p></div>';
   } else if(t === 'Checks'){
-    const flags = computeFlags(g, measure);
+    const flags = computeFlags(applyUserData(g, LS.get('cgs:user:' + job.courseKey, null)), measure);
     body.innerHTML = `<div class="card"><h3>Scorecard vs mapped length (&gt;4%)</h3>${flags.length ? `<table class="t"><thead><tr><th>Hole</th><th>Tee</th><th class="n">Card</th><th class="n">Mapped</th><th class="n">Diff</th></tr></thead><tbody>${flags.map(f => `<tr><td>${esc(f.hole)}</td><td>${esc(f.tee)}</td><td class="n">${f.scorecard}</td><td class="n">${f.measured}</td><td class="n">${f.pct > 0 ? '+' : ''}${f.pct.toFixed(1)}%</td></tr>`).join('')}</tbody></table>` : '<div class="hint">No hole differs by more than 4%, or there was nothing to compare.</div>'}</div>
       <div class="card"><h3>Discrepancies Claude reported</h3>${(g.discrepancies || []).length ? `<ul>${g.discrepancies.map(d => `<li>Hole ${esc(d.hole)} ${esc(d.field || '')} ${esc(d.tee || '')}: card ${esc(d.scorecard)} vs measured ${esc(d.measured)}. ${esc(d.note || '')}</li>`).join('')}</ul>` : '<div class="hint">None.</div>'}</div>
       <div class="card"><h3>Sources</h3>${(g.sources || []).length ? `<ul>${g.sources.map(s => `<li>${esc(s.title || '')} — ${esc(s.used_for || '')}<br><a class="lnk" style="color:var(--sand-light)" target="_blank" rel="noopener" href="${esc(s.url || '#')}">${esc(s.url || '')}</a></li>`).join('')}</ul>` : '<div class="hint">No sources listed.</div>'}</div>
@@ -1275,14 +1474,15 @@ $('mClose').addEventListener('click', () => { $('modal').classList.remove('open'
 $('mBody').addEventListener('click', e => {
   const t = e.target, job = modalJob; if(!job) return;
   if(t.id === 'mPrint'){ const f = $('bookFrame'); f.contentWindow.focus(); f.contentWindow.print(); }
-  if(t.id === 'mHtml') download(slug(job.courseName) + '-course-guide.html', renderBooklet(job.result.json, jobMeasure(job), {name: job.courseName}, job.opts), 'text/html');
+  if(t.id === 'mHtml') download(slug(job.courseName) + '-course-guide.html', renderBooklet(job.result.json, jobMeasure(job), {name: job.courseName}, bookOpts(job)), 'text/html');
+  if(t.id === 'mSat'){ job.opts.sat = t.checked; saveJobs(); const sv = LS.get('cgs:course:' + job.courseKey, null), mt = {name: job.courseName}; if(sv){ mt.location = sv.fields.address && sv.fields.address.value; mt.website = sv.fields.website && sv.fields.website.value; } $('bookFrame').srcdoc = renderBooklet(job.result.json, jobMeasure(job), mt, bookOpts(job)); }
   if(t.id === 'mJson') download(slug(job.courseName) + '-guide.json', JSON.stringify(job.result.json, null, 2), 'application/json');
   if(t.id === 'mToVerify'){ $('mClose').click(); go('verify'); }
   if(t.id === 'mRevise'){
     const qs = job.result.json.open_questions || [], ans = [];
     document.querySelectorAll('#mBody input[data-q]').forEach(i => { if(i.value.trim()) ans.push('Q: ' + qs[+i.dataset.q].question + '\nA: ' + i.value.trim()); });
     if(!ans.length) return toast('Answer at least one question first.', true);
-    if(!C || C.key !== job.courseKey){ const s = LS.get('cgs:course:' + job.courseKey, null); if(s) C = {key: job.courseKey, course: s.course, cand: s.cand, fields: s.fields, notes: s.notes, measure: LS.get('cgs:measure:' + job.courseKey, null)}; }
+    if(!C || C.key !== job.courseKey){ const s = LS.get('cgs:course:' + job.courseKey, null); if(s) C = {key: job.courseKey, course: s.course, cand: s.cand, fields: s.fields, notes: s.notes, measure: LS.get('cgs:measure:' + job.courseKey, null), user: LS.get('cgs:user:' + job.courseKey, null)}; }
     gen.unit = job.opts.unit; gen.primaryTee = job.opts.primaryTee;
     $('mClose').click(); enqueue('build', {prev: JSON.stringify(job.result.json), answers: ans.join('\n\n')});
   }
@@ -1303,18 +1503,43 @@ function renderSettings(){
     <div class="card"><h2>SME playbook</h2>
       <div class="hint">This is the expert brief sent with every guide job: how to research, what counts as a fact, how to write each hole. Edit it to change how every guide is built. The JSON output format is added automatically, so you can’t break it from here.</div>
       <textarea id="pbText" style="min-height:340px;font-size:13px">${esc(playbook)}</textarea>
-      <div class="btns"><button class="btn primary" id="pbSave">Save playbook</button><button class="btn ghost" id="pbReset">Reset to default</button></div></div>`;
+      <div class="btns"><button class="btn primary" id="pbSave">Save playbook</button><button class="btn ghost" id="pbReset">Reset to default</button></div></div>
+    <div class="card"><h2>Backup &amp; restore</h2>
+      <div class="hint">Everything lives in this browser only. Download a backup (courses, measurements, guides, queue, playbook; your API key is never included) to move to another device or browser, or to keep a copy.</div>
+      <div class="btns"><button class="btn primary" id="sBackup">Download backup</button><label class="btn" style="cursor:pointer">Restore from backup<input type="file" id="sFile" accept="application/json,.json" hidden></label></div></div>`;
 }
 $('v-set').addEventListener('click', e => {
   const t = e.target;
   if(t.id === 'sSave'){ settings = Object.assign(settings, {apiKey: $('sKey').value.trim(), model: $('sModel').value, preflightModel: $('sPre').value, unit: $('sUnit').value, useSearch: $('sSearch').checked}); gen.model = settings.model; gen.unit = settings.unit; gen.useSearch = settings.useSearch; LS.set('cgs:settings', settings); toast('Saved.'); jobs.forEach(j => { if(j.status === 'manual' && settings.apiKey) j.status = 'queued'; }); saveJobs(); pump(); }
+  if(t.id === 'sBackup'){
+    const data = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.indexOf('cgs:') === 0){ try{ data[k] = JSON.parse(localStorage.getItem(k)); }catch(e){ /* skip */ } } }
+    if(data['cgs:settings']) data['cgs:settings'] = Object.assign({}, data['cgs:settings'], {apiKey: ''});
+    download('course-guide-studio-backup-' + todayStr() + '.json', JSON.stringify({app: 'course-guide-studio', version: 1, exported: new Date().toISOString(), data}, null, 1), 'application/json'); toast('Backup saved. Your API key is not included.');
+  }
   if(t.id === 'sForget'){ settings.apiKey = ''; LS.set('cgs:settings', settings); $('sKey').value = ''; toast('Key removed from this browser.'); }
   if(t.id === 'pbSave'){ playbook = $('pbText').value; LS.set('cgs:playbook', playbook); toast('Playbook saved.'); }
   if(t.id === 'pbReset'){ if(confirm('Replace the playbook with the default?')){ playbook = DEFAULT_PLAYBOOK; LS.set('cgs:playbook', null); renderSettings(); toast('Playbook reset.'); } }
 });
 
+$('v-set').addEventListener('change', e => {
+  if(e.target.id !== 'sFile') return; const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { try{
+    const j = JSON.parse(rd.result); if(j.app !== 'course-guide-studio' || !j.data) throw new Error('that is not a Course Guide Studio backup');
+    let n = 0;
+    Object.keys(j.data).forEach(k => {
+      if(k.indexOf('cgs:') !== 0 || k === 'cgs:settings') return;
+      if(k === 'cgs:jobs'){ const have = LS.get('cgs:jobs', []), ids = {}; have.forEach(x => { ids[x.id] = 1; }); (j.data[k] || []).forEach(x => { if(!ids[x.id]) have.push(x); }); LS.set(k, have.sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 14)); }
+      else LS.set(k, j.data[k]);
+      n++;
+    });
+    toast('Restored ' + n + ' items. Reloading…'); setTimeout(() => location.reload(), 900);
+  }catch(err){ toast('Could not restore: ' + err.message, true); } };
+  rd.readAsText(f);
+});
+
 /* ---- init ---- */
-updateBadge(); renderRecent();
+updateBadge(); renderRecent(); renderMine(); CourseIndex.load();
 jobs.forEach(j => { if(j.status === 'running') { j.status = settings.apiKey ? 'queued' : 'manual'; } }); saveJobs(); pump();
 </script>
 </body>
