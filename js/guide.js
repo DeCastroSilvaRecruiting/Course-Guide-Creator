@@ -40,6 +40,7 @@ const Guide = {
     Guide.el("guide-course-name").textContent = record.course_name;
     Guide.el("guide-back-link").href = `index.html`;
     Guide.el("guide-print").addEventListener("click", () => window.print());
+    Guide.el("guide-export-geometry").addEventListener("click", () => ExportGeometry.download(record));
 
     // No Mapbox token needed any more — round 6's satellite imagery comes
     // from Esri's keyless World Imagery export endpoint. An OpenTopography
