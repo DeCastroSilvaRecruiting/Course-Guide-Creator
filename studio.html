@@ -407,6 +407,76 @@ function assembleHoles(els, proj){
   return holes;
 }
 
+/* ---- Assemble holes from the user's own Course Guide Creator record (hand-placed
+   satellite points from Hole Builder), used when OpenStreetMap has no golf=hole
+   lines for this course at all. Produces objects in the SAME shape assembleHoles()
+   does, so the existing measureHole()/compactMeasure() maths and every downstream
+   renderer (map, table, the Claude packet) work unchanged — only the source of the
+   raw points differs. A hole is only included here when it has at least one mapped
+   tee AND a green point; anything a hole genuinely lacks (a full green outline,
+   fairway polygons — Course Guide Creator never records those) is left out of that
+   hole's numbers rather than guessed, same honesty rule as the OSM path. */
+function assembleHolesFromCGC(rec, proj){
+  const holes = [];
+  (rec.holes || []).forEach(hole => {
+    const mappedTees = (hole.tee_sets || []).filter(t => t && t.lat != null && t.lon != null);
+    const gd = hole.green_data;
+    const hasGreenCenter = gd && gd.center_lat != null && gd.center_lon != null;
+    if(!mappedTees.length || !hasGreenCenter) return;   // need a real tee point and a real green point to form a measurable line
+    const greenC = proj.toXY(gd.center_lon, gd.center_lat);
+    const longest = mappedTees.reduce((a, t) => ((t.yardage || 0) > (a.yardage || 0) ? t : a), mappedTees[0]);
+    const line = [proj.toXY(longest.lon, longest.lat), greenC];
+    const hasPolygon = Array.isArray(gd.polygon) && gd.polygon.length >= 3;
+    const greenRing = hasPolygon ? gd.polygon.map(p => proj.toXY(p[1], p[0])) : null;
+    const hazards = (hole.hazards || []).filter(hz => hz && hz.lat != null && hz.lon != null).map(hz => {
+      const c = proj.toXY(hz.lon, hz.lat), ring = [];
+      for(let i = 0; i < 8; i++){ const a = (i / 8) * 2 * Math.PI; ring.push([c[0] + Math.cos(a), c[1] + Math.sin(a)]); }   // ~1m synthetic ring around a single recorded point — not a traced outline
+      return {kind: hz.type === 'water' || hz.type === 'water_hazard' ? 'water' : 'bunker', ring, centroid: c, dens: ring};
+    });
+    const h = {
+      ref: hole.hole_number, par: hole.par || null, hcp: hole.stroke_index || null, line, osmId: null,
+      notes: ['Measured from points placed by hand on the real satellite map in Course Guide Creator’s Hole Builder, not OpenStreetMap.' +
+        (hasPolygon ? '' : ' Green size not available here — only a centre point was marked, not a full outline.') +
+        ' Hazard distances are to a single recorded point, not a traced outline, so front/back will read almost the same.']
+    };
+    h.L = lineInfo(h.line); h.samples = sampleLine(h.L, 4);
+    h.green = greenRing; h.fairways = []; h.hazards = hazards;
+    let tees = mappedTees.map((t, i) => ({name: cap(t.name) || ('Tee ' + (i + 1)), center: proj.toXY(t.lon, t.lat), ring: null, len: dist(proj.toXY(t.lon, t.lat), greenC)}));
+    tees.sort((a, b) => b.len - a.len);
+    h.tees = tees;
+    const missing = [];
+    if(!h.green) missing.push('green outline (only a centre point)');
+    missing.push('fairway');   // Course Guide Creator never records fairway polygons, so width-at-distance is never available from this source
+    h.missing = missing; h.status = 'review';
+    h.id = 'cgc' + hole.hole_number;
+    h.label = String(hole.hole_number);
+    holes.push(h);
+  });
+  return holes;
+}
+/* Matches the currently-open Studio course to one of the user's saved Course Guide
+   Creator records: exact/substring name match first, then nearest-by-distance
+   within 3km as a fallback (names can differ slightly between the two apps). */
+function findCgcRecordFor(course, fields){
+  const recs = cgcRecords();
+  if(!recs.length) return null;
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const name = norm((fields && fields.name && fields.name.value) || (course && course.name) || '');
+  let best = name ? recs.find(r => norm(r.course_name) === name) : null;
+  if(!best && name) best = recs.find(r => norm(r.course_name).indexOf(name) >= 0 || name.indexOf(norm(r.course_name)) >= 0);
+  if(!best && course && course.lat != null && course.lon != null){
+    const k = Math.PI / 180, R = 6371008.8;
+    let bd = Infinity;
+    recs.forEach(r => {
+      if(r.lat == null || r.lon == null) return;
+      const d = R * Math.acos(Math.max(-1, Math.min(1, Math.sin(course.lat * k) * Math.sin(r.lat * k) + Math.cos(course.lat * k) * Math.cos(r.lat * k) * Math.cos((r.lon - course.lon) * k))));
+      if(d < bd){ bd = d; best = r; }
+    });
+    if(bd > 3000) best = null;   // too far away to confidently be the same course
+  }
+  return best || null;
+}
+
 /* ---- Per-tee measurements ---- */
 function measureHole(h, teeIdx){
   const L = h.L, tee = h.tees[Math.min(teeIdx, h.tees.length - 1)].center;
@@ -720,7 +790,7 @@ function buildBuildPacket(ctx){
   const parts = [
     '# JOB: BUILD COURSE GUIDE', 'Today: ' + todayStr(),
     '## 1. Course dossier (fields marked verified_by_user:true were checked by the user)\n```json\n' + JSON.stringify(dossierFor(ctx.fields), null, 1) + '\n```',
-    meas ? '## 2. Measured geometry (from OpenStreetMap; distances in ' + unitName + ')\n' + MEASURE_LEGEND + '\n```json\n' + JSON.stringify(meas) + '\n```'
+    meas ? '## 2. Measured geometry (from ' + (ctx.measure && ctx.measure.source ? ctx.measure.source : 'OpenStreetMap') + '; distances in ' + unitName + ')\n' + MEASURE_LEGEND + '\n```json\n' + JSON.stringify(meas) + '\n```'
          : '## 2. Measured geometry\nNone supplied. Do NOT state any hazard distances, widths or green sizes. Write research-only hole notes and list this as a limitation.',
     usr ? '## 2b. Hand-entered course data (from the user\'s own Course Guide Creator records)\nThe user typed or surveyed these themselves. Treat par, stroke index and scorecard yardages (yd = yards, per tee name) as strong evidence, but still check them against the official scorecard and report any conflict in discrepancies. hazards, landing_zones and green_notes are the user\'s own observations: use them in the hole text, attribute them as the user\'s notes, and never present them as measured. Elevation, if present, is in feet.\n```json\n' + JSON.stringify(usr) + '\n```' : '',
     '## 3. Options\n- Distances and prose units: ' + unitName + '\n- Primary tee for carries and strategy: ' + (ctx.primaryTee || 'the longest tee') + '\n- Reader: ' + (ctx.audience || 'all golfers') + '\n- Web research: ' + (ctx.useSearch ? 'allowed and expected' : 'not available; write from the dossier and measured data only') + (ctx.extra ? '\n- Extra instructions: ' + ctx.extra : '')
@@ -1267,10 +1337,10 @@ function renderVerify(){
     </div>
     ${sugg}
     ${C.user ? `<div class="card"><h3>Your own data (from Course Guide Creator)</h3><div class="hint">${C.user.holes.length} hole(s) with par, yardages, hazards or notes are sent to Claude as your own observations. ${C.user.holes.filter(h => h.gr).length} hole(s) have slope arrows or high/low points, which are drawn on the green cards.</div><div class="btns"><button class="btn sm" id="btnDropUser">Don’t use it</button></div></div>` : ''}
-    <div class="card"><h3>Course geometry (OpenStreetMap)</h3>
-      <div class="hint">Measures every hole it can find: playing length per tee, green front/centre/back, green size, fairway widths and hazard distances. This is what the guide's numbers come from.</div>
+    <div class="card"><h3>Course geometry</h3>
+      <div class="hint">Measures every hole it can find: playing length per tee, green front/centre/back, green size, fairway widths and hazard distances. This is what the guide's numbers come from. Tries OpenStreetMap's own hole mapping first; if a course has none (common for newer or less-mapped clubs), it falls back to any tees/green/hazards you've hand-mapped for it in Hole Builder.</div>
       <div class="btns"><button class="btn primary" id="btnMeasure" ${C.course.id ? '' : 'disabled'}>${m ? 'Re-run auto-measure' : 'Auto-measure holes'}</button></div>
-      <div class="hint" id="mStat">${C.course.id ? (m ? m.holes.length + ' holes measured ' + new Date(m.generated).toLocaleDateString() : '') : 'No course boundary found in OpenStreetMap, so geometry can’t be measured. The guide will be research-only.'}</div>
+      <div class="hint" id="mStat">${C.course.id ? (m ? m.holes.length + ' holes measured from ' + esc(m.source || 'OpenStreetMap') + ' ' + new Date(m.generated).toLocaleDateString() : '') : 'No course boundary found in OpenStreetMap, so geometry can’t be measured. The guide will be research-only.'}</div>
       ${m ? `<table class="t"><thead><tr><th>Hole</th><th class="n">Par</th><th class="n">Longest (yd)</th><th>Tees</th><th>Status</th></tr></thead><tbody>${mrows}</tbody></table>` : ''}
     </div>
     <div class="btns" style="margin-bottom:30px"><button class="btn primary" id="toGen">Continue to Generate &rarr;</button></div>`;
@@ -1313,13 +1383,26 @@ async function runMeasure(){
   const btn = $('btnMeasure'), st = $('mStat'); btn.disabled = true; st.className = 'hint';
   try{
     st.textContent = 'Fetching holes, tees, greens, bunkers and water from OpenStreetMap (20–60 s)…';
-    const els = await fetchElements(C.course); st.textContent = 'Measuring…';
-    const proj = makeProj(C.course.lat, C.course.lon), holes = assembleHoles(els, proj);
-    if(!holes.length){ st.className = 'hint err'; st.textContent = 'No holes (golf=hole lines) are mapped for this course in OpenStreetMap, so nothing could be measured. The guide will be research-only.'; return; }
-    C.measure = {generated: new Date().toISOString(), source: 'OpenStreetMap', origin: [C.course.lat, C.course.lon], holes: compactMeasure(holes)};
+    const proj = makeProj(C.course.lat, C.course.lon);
+    let holes = [], source = 'OpenStreetMap', osmNote = '';
+    try{
+      const els = await fetchElements(C.course); st.textContent = 'Measuring…';
+      holes = assembleHoles(els, proj);
+    }catch(err){ osmNote = 'OpenStreetMap lookup failed (' + err.message + ' — its free servers are sometimes busy). '; }
+    if(!holes.length){
+      const cgcRec = findCgcRecordFor(C.course, C.fields);
+      const cgcHoles = cgcRec ? assembleHolesFromCGC(cgcRec, proj) : [];
+      if(cgcHoles.length){ holes = cgcHoles; source = 'Course Guide Creator (hand-mapped satellite points)'; }
+    }
+    if(!holes.length){
+      st.className = 'hint err';
+      st.textContent = osmNote + 'No holes (golf=hole lines) are mapped for this course in OpenStreetMap, and no hand-mapped hole data was found in your Course Guide Creator records either, so nothing could be measured. The guide will be research-only. If you map this course’s tees and green in Hole Builder, Auto-measure will pick it up from there.';
+      return;
+    }
+    C.measure = {generated: new Date().toISOString(), source, origin: [C.course.lat, C.course.lon], holes: compactMeasure(holes)};
     LS.set('cgs:measure:' + C.key, C.measure);
-    if(!C.fields.holes.value){ C.fields.holes.value = String(holes.length); C.fields.holes.source = 'OSM (counted)'; }
-    if(!C.fields.par.value && C.measure.holes.every(h => h.par)){ C.fields.par.value = String(C.measure.holes.reduce((a, h) => a + h.par, 0)); C.fields.par.source = 'OSM (sum of hole par)'; }
+    if(!C.fields.holes.value){ C.fields.holes.value = String(holes.length); C.fields.holes.source = source === 'OpenStreetMap' ? 'OSM (counted)' : 'Your Course Guide Creator records (counted)'; }
+    if(!C.fields.par.value && C.measure.holes.every(h => h.par)){ C.fields.par.value = String(C.measure.holes.reduce((a, h) => a + h.par, 0)); C.fields.par.source = source === 'OpenStreetMap' ? 'OSM (sum of hole par)' : 'Your Course Guide Creator records (sum of hole par)'; }
     saveC(); renderVerify();
   }catch(err){ st.className = 'hint err'; st.textContent = 'Measuring failed: ' + err.message + '. The free OpenStreetMap servers are sometimes busy — try again shortly.'; }
   finally{ const b = $('btnMeasure'); if(b) b.disabled = false; }
