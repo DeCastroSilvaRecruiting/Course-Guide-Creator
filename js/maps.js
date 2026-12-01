@@ -33,14 +33,41 @@ const MapsHelper = {
     return map;
   },
 
-  marker(map, lat, lon, { color = "#e2a33a", label = "", popupHtml = "" } = {}) {
-    const marker = new mapboxgl.Marker({ color }).setLngLat([lon, lat]).addTo(map);
+  // draggable + onDragEnd let a marker be nudged after placement instead of
+  // only "remove and re-click" — used for every marker type in Hole Builder
+  // so correcting an AI-proposed (or hand-placed) point is quick, not a redo.
+  marker(map, lat, lon, { color = "#e2a33a", label = "", popupHtml = "", draggable = false, onDragEnd = null, dashed = false, onRemoveRequest = null } = {}) {
+    const marker = new mapboxgl.Marker({ color, draggable }).setLngLat([lon, lat]).addTo(map);
     if (popupHtml) {
       marker.setPopup(new mapboxgl.Popup({ offset: 16 }).setHTML(popupHtml));
     }
-    if (label) {
-      const el = marker.getElement();
-      el.setAttribute("title", label);
+    const el = marker.getElement();
+    if (label) el.setAttribute("title", label);
+    if (dashed) {
+      el.style.opacity = "0.75";
+      el.style.outline = "2px dashed #fff";
+      el.style.outlineOffset = "2px";
+      el.style.borderRadius = "50%";
+    }
+    if (draggable && onDragEnd) {
+      marker.on("dragend", () => {
+        const ll = marker.getLngLat();
+        onDragEnd(ll.lat, ll.lng);
+      });
+    }
+    // Right-click (or long-press on touch) removes the marker — the quick
+    // "that one's wrong, drop it" counterpart to drag-to-adjust, used for
+    // every marker type so reviewing a batch of AI-proposed points is fast.
+    if (onRemoveRequest) {
+      el.title = (el.title ? el.title + " — " : "") + "right-click to remove";
+      el.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        onRemoveRequest();
+      });
+      let pressTimer = null;
+      el.addEventListener("touchstart", () => { pressTimer = setTimeout(onRemoveRequest, 650); }, { passive: true });
+      el.addEventListener("touchend", () => clearTimeout(pressTimer));
+      el.addEventListener("touchmove", () => clearTimeout(pressTimer));
     }
     return marker;
   },

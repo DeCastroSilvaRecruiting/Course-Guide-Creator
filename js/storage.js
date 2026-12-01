@@ -62,7 +62,14 @@ const Store = {
       notes: "",
       calculated_distances: {},
       verified: false,
-      source: "none", // verified | official | candidate | none
+      source: "none", // verified | ai-assisted | official | candidate | none
+      // "verified": every point placed/confirmed by hand in Hole Builder.
+      // "ai-assisted": this hole's points started from the "Auto-detect from
+      // satellite" AI-vision feature (js/ai-detect.js) and were then
+      // reviewed/adjusted by the user before saving — still real lat/lon
+      // placed against the actual satellite image, but the human didn't
+      // pick every initial point themselves. See export-geometry.js, which
+      // reads this to flag the distinction to any downstream consumer.
     };
   },
 

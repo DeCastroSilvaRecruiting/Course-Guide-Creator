@@ -54,6 +54,19 @@
             </div>
             <div class="field" style="margin-top:10px;"><label>Hole name (optional)</label><input id="hb-name" type="text" /></div>
 
+            <div class="panel panel-muted" style="margin-top:16px; padding:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <div>
+                  <strong style="font-size:13px;">Auto-detect from satellite (AI)</strong>
+                  <div style="font-size:12px; color:#68776d; margin-top:2px;">Pan/zoom the map so this hole's tee and
+                    green fill most of the view, then click — Claude reads the satellite image and proposes tee,
+                    green and hazard points for you to review.</div>
+                </div>
+                <button class="btn secondary small" id="hb-auto-detect" type="button">🛰️ Auto-detect this hole</button>
+              </div>
+              <div id="hb-ai-status" style="margin-top:8px;"></div>
+            </div>
+
             <div class="field" style="margin-top:16px;">
               <label>Tee sets — real courses have several; add as many as you want to map</label>
               <div style="display:flex; gap:6px;">
@@ -112,6 +125,7 @@
 <script src="js/elevation.js"></script>
 <script src="js/maps.js"></script>
 <script src="js/scorecard.js"></script>
+<script src="js/ai-detect.js"></script>
 <script src="js/hole-builder.js"></script>
 <script>
   if ("serviceWorker" in navigator) {

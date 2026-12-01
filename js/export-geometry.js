@@ -123,6 +123,16 @@ const ExportGeometry = {
       par: hole.par ?? null,
       stroke_index: hole.stroke_index ?? null,
       mapped: mappedTees.length > 0,
+      // "hand-digitized": every point was placed by a human looking at the
+      // satellite map. "ai-assisted-reviewed": this hole's points started
+      // from the app's AI auto-detect feature (satellite imagery read by
+      // Claude's vision) and were then reviewed/adjusted by the user before
+      // saving — still real GPS points taken from the actual satellite
+      // image, not invented or estimated from memory, but worth flagging
+      // since the initial placement wasn't independently chosen by a human.
+      // See usage_notes below for exactly how a downstream job should treat
+      // each value.
+      geometry_source: hole.source === "ai-assisted" ? "ai-assisted-reviewed" : "hand-digitized",
       green: greenAxesPrimary
         ? {
             length_yards: Math.round(greenAxesPrimary.lengthYards),
@@ -184,7 +194,8 @@ const ExportGeometry = {
       measured_geometry: holes,
       hand_entered: ExportGeometry._handEntered(record),
       usage_notes: [
-        "measured_geometry: real distances computed from GPS points placed by hand in this app's Hole Builder (tee_sets, hazards, green_data.polygon) — on the real satellite imagery, not an estimate. A hole with mapped:false, or a tee with to_green:null, genuinely has no GPS fix yet; do not invent a value for it — wait until it's mapped, or state plainly that it's unmeasured.",
+        "measured_geometry: real distances computed from GPS points placed in this app's Hole Builder (tee_sets, hazards, green_data.polygon) against the real satellite imagery, not an estimate from memory or course description. A hole with mapped:false, or a tee with to_green:null, genuinely has no GPS fix yet; do not invent a value for it — wait until it's mapped, or state plainly that it's unmeasured.",
+        "Each hole also reports geometry_source. \"hand-digitized\" means every point was placed by a human. \"ai-assisted-reviewed\" means the points started from this app's AI satellite-vision auto-detect feature and were then reviewed/adjusted by a human before saving — the numbers are still real GPS positions read off the actual satellite image (safe to state as this hole's real yardages/distances), but treat them as slightly lower-confidence than hand-digitized: it's reasonable to phrase distances for an ai-assisted-reviewed hole a touch more cautiously (e.g. \"roughly\" rather than an unqualified exact figure), and especially so for any hazard on such a hole, since hazard outlines aren't captured at all (only a centre point) and a carry distance to it is to that single point.",
         "hand_entered: the course's own typed/observed notes (scorecard yardages, hazard labels, green-reading notes) — real information from a human, but not geometry. Keep it labelled separately from measured_geometry.",
         "Every yardage here is in the `unit` field above (yards). Round-trip this file's numbers as-is — don't re-derive or re-round them.",
       ],

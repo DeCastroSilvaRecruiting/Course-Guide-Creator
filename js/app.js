@@ -35,6 +35,7 @@ const App = {
     const s = Settings.get();
     App.el("mapbox-token").value = s.mapboxToken || "";
     App.el("opentopo-key").value = s.opentopoKey || "";
+    App.el("anthropic-key").value = s.anthropicKey || "";
   },
 
   onSaveSettings(ev) {
@@ -42,6 +43,7 @@ const App = {
     Settings.save({
       mapboxToken: App.el("mapbox-token").value.trim(),
       opentopoKey: App.el("opentopo-key").value.trim(),
+      anthropicKey: App.el("anthropic-key").value.trim(),
     });
     App.el("settings-status").textContent = "Saved to this browser.";
     setTimeout(() => (App.el("settings-status").textContent = ""), 2500);

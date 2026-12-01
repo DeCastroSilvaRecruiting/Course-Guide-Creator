@@ -18,6 +18,8 @@ const Builder = {
     pendingSlopeStart: null,
     pendingTeeName: "",
     pendingTeeColor: "#4b5a52",
+    aiAssisted: false, // true once Auto-detect has populated this hole, until Save tags the record
+    aiBusy: false,
   },
 
   el(id) { return document.getElementById(id); },
@@ -43,6 +45,7 @@ const Builder = {
     Builder.el("hb-clear-green-outline").addEventListener("click", Builder.onClearGreenOutline);
     Builder.el("hb-clear-slopes").addEventListener("click", Builder.onClearSlopes);
     Builder.el("hb-add-tee-mode").addEventListener("click", Builder.onArmTeeMode);
+    Builder.el("hb-auto-detect").addEventListener("click", Builder.onAutoDetect);
 
     Builder.initMap();
     Builder.loadHoleIntoForm();
@@ -123,6 +126,137 @@ const Builder = {
     Builder.el("hb-add-tee-mode").classList.add("active");
   },
 
+  setAiStatus(html) {
+    const el = Builder.el("hb-ai-status");
+    if (el) el.innerHTML = html;
+  },
+
+  // "Auto-detect from satellite" — sends the satellite image of whatever the
+  // map is currently showing to Claude's vision, proposes tee/green/hazard
+  // points, and drops them on the map as dashed, draggable DRAFT markers for
+  // the user to review, nudge or delete before clicking "Save hole". Nothing
+  // here touches the saved record — only Save (further down) does that, and
+  // only then does the hole get tagged source:"ai-assisted" (see onSave).
+  async onAutoDetect() {
+    const map = Builder.state.map;
+    if (!map) {
+      Builder.setAiStatus('<div class="panel panel-amber">Add a Mapbox token in Settings first — Auto-detect analyzes the satellite view you\'re looking at here.</div>');
+      return;
+    }
+    const apiKey = Settings.anthropicKey();
+    if (!apiKey) {
+      Builder.setAiStatus('<div class="panel panel-amber">Add an Anthropic API key in Settings (on the course list page) to use Auto-detect.</div>');
+      return;
+    }
+    const m = Builder.state.markers;
+    const hasExisting = m.teeSets.length || m.greenOutline.length || m.bunker.length;
+    if (hasExisting) {
+      const replace = confirm(
+        "This hole already has tee/green/hazard points placed. Click OK to replace them with the AI's satellite " +
+        "detections, or Cancel to add the AI's points alongside what's already there. (Par, stroke index and notes " +
+        "are kept either way.)"
+      );
+      if (replace) {
+        m.teeSets.forEach((t) => t.marker && t.marker.remove());
+        m.greenOutline.forEach((p) => p.marker && p.marker.remove());
+        m.bunker.forEach((p) => p.marker && p.marker.remove());
+        m.teeSets = []; m.greenOutline = []; m.bunker = [];
+        if (map.getLayer("green-outline-fill")) {
+          map.removeLayer("green-outline-fill"); map.removeLayer("green-outline-line"); map.removeSource("green-outline");
+        }
+      }
+    }
+
+    Builder.state.aiBusy = true;
+    Builder.el("hb-auto-detect").disabled = true;
+    Builder.setAiStatus(`<div class="panel panel-amber">Analyzing the current satellite view for Hole ${Builder.state.holeNum}…</div>`);
+    try {
+      const result = await AIDetect.detect({
+        map,
+        courseName: Builder.state.record.course_name,
+        holeNum: Builder.state.holeNum,
+        apiKey,
+        onProgress: (msg) => Builder.setAiStatus(`<div class="panel panel-amber">${escapeHtml(msg)}</div>`),
+      });
+      Builder.applyAiDetection(result);
+    } catch (err) {
+      Builder.setAiStatus(`<div class="panel panel-red">Auto-detect failed: ${escapeHtml(err.message)}</div>`);
+    } finally {
+      Builder.state.aiBusy = false;
+      Builder.el("hb-auto-detect").disabled = false;
+    }
+  },
+
+  // Drops the AI's proposed points onto the map as dashed/draggable markers
+  // (aiEstimated: true on each entry) and reports what it found. Never
+  // calls Store.save — see the comment above onAutoDetect.
+  applyAiDetection(result) {
+    const map = Builder.state.map;
+    const m = Builder.state.markers;
+
+    result.tees.forEach((t) => {
+      const entry = { name: t.label, color: "#9a6a00", lat: t.lat, lon: t.lon, yardage: null, aiEstimated: true };
+      entry.marker = MapsHelper.marker(map, entry.lat, entry.lon, {
+        color: entry.color, popupHtml: escapeHtml(entry.name) + " — AI estimate", draggable: true, dashed: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.renderTeeList(); Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeTeeEntry(entry),
+      });
+      m.teeSets.push(entry);
+    });
+    Builder.renderTeeList();
+
+    // A lone green centre point (no clean outline) still goes on the map as
+    // one draggable point so the user can see/correct it, but a polygon
+    // needs >=3 points before redrawGreenOutline()/frontCenterBack() will
+    // compute a front/centre/back split — until then it's a single marker.
+    const greenPts = result.greenPolygon.length >= 3 ? result.greenPolygon : result.greenCenter ? [result.greenCenter] : [];
+    greenPts.forEach((p) => {
+      const entry = { lat: p.lat, lon: p.lon, aiEstimated: true };
+      entry.marker = MapsHelper.marker(map, entry.lat, entry.lon, {
+        color: "#237044", draggable: true, dashed: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.redrawGreenOutline(); Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeGreenPoint(entry),
+      });
+      m.greenOutline.push(entry);
+    });
+    Builder.redrawGreenOutline();
+
+    result.hazards.forEach((h) => {
+      const note = h.note || (h.type === "water" ? "Water — AI estimate" : "Bunker — AI estimate");
+      const entry = { lat: h.lat, lon: h.lon, type: h.type, note, aiEstimated: true };
+      entry.marker = MapsHelper.marker(map, entry.lat, entry.lon, {
+        color: h.type === "water" ? "#235aa3" : "#c9a227", popupHtml: escapeHtml(note), draggable: true, dashed: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeBunkerEntry(entry),
+      });
+      m.bunker.push(entry);
+    });
+
+    Builder.updateDistances();
+
+    const caveats = [result.warning, result.greenNote, result.notes].filter(Boolean).join(" — ");
+    const foundCount = result.tees.length + greenPts.length + result.hazards.length;
+    // Only tag the hole "ai-assisted" if the AI actually placed something —
+    // a failed/empty detection shouldn't mark an otherwise-untouched hole.
+    if (foundCount > 0) Builder.state.aiAssisted = true;
+    if (!result.holeVisible) {
+      Builder.setAiStatus(
+        '<div class="panel panel-red">Claude couldn\'t clearly identify a hole in this view — pan/zoom the map so ' +
+        "one hole's tee and green both fill most of the frame, then try again.</div>"
+      );
+    } else if (!foundCount) {
+      Builder.setAiStatus(
+        `<div class="panel panel-red">Nothing came back confidently enough to place. ${escapeHtml(caveats || "Try zooming in so the hole fills more of the frame.")}</div>`
+      );
+    } else {
+      Builder.setAiStatus(
+        `<div class="panel panel-amber">Placed ${foundCount} AI-estimated point(s) shown with a dashed outline. Drag a pin to correct it, ` +
+        `right-click (or long-press) to remove a wrong one, then click "Save hole" once it looks right.` +
+        (caveats ? ` <em>Claude's note: ${escapeHtml(caveats)}</em>` : "") + `</div>`
+      );
+    }
+  },
+
   initMap() {
     const record = Builder.state.record;
     const center = record.lat && record.lon ? [record.lat, record.lon] : [0, 0];
@@ -139,31 +273,61 @@ const Builder = {
     if (!map) return;
 
     if (mode === "tee") {
-      const marker = MapsHelper.marker(map, lat, lon, { color: Builder.state.pendingTeeColor, popupHtml: escapeHtml(Builder.state.pendingTeeName) });
-      m.teeSets.push({ marker, name: Builder.state.pendingTeeName, color: Builder.state.pendingTeeColor, lat, lon, yardage: null });
+      const entry = { name: Builder.state.pendingTeeName, color: Builder.state.pendingTeeColor, lat, lon, yardage: null };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: entry.color, popupHtml: escapeHtml(entry.name), draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.renderTeeList(); Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeTeeEntry(entry),
+      });
+      m.teeSets.push(entry);
       Builder.renderTeeList();
       Builder.setMode("landing");
     } else if (mode === "landing") {
       const carry = prompt("Carry distance from the tee (yards)? Leave blank to skip.", "");
       const name = prompt("Label for this landing zone (e.g. 'Layup', 'Driver target')", `Zone ${m.landing.length + 1}`);
-      const marker = MapsHelper.marker(map, lat, lon, { color: "#916019", popupHtml: escapeHtml(name || "") });
-      m.landing.push({ marker, lat, lon, name: name || "", carry_yards: carry ? Number(carry) : null });
+      const entry = { lat, lon, name: name || "", carry_yards: carry ? Number(carry) : null };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: "#916019", popupHtml: escapeHtml(entry.name), draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeLandingEntry(entry),
+      });
+      m.landing.push(entry);
     } else if (mode === "bunker") {
       const note = prompt("Hazard note (e.g. 'Fairway bunker, left')", "Bunker");
-      const marker = MapsHelper.marker(map, lat, lon, { color: "#c9a227", popupHtml: escapeHtml(note || "") });
-      m.bunker.push({ marker, lat, lon, type: "bunker", note: note || "" });
+      const entry = { lat, lon, type: "bunker", note: note || "" };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: "#c9a227", popupHtml: escapeHtml(entry.note), draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeBunkerEntry(entry),
+      });
+      m.bunker.push(entry);
     } else if (mode === "green") {
-      const marker = MapsHelper.marker(map, lat, lon, { color: "#237044" });
-      m.greenOutline.push({ marker, lat, lon });
+      const entry = { lat, lon };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: "#237044", draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.redrawGreenOutline(); Builder.updateDistances(); },
+        onRemoveRequest: () => Builder.removeGreenPoint(entry),
+      });
+      m.greenOutline.push(entry);
       Builder.redrawGreenOutline();
     } else if (mode === "high") {
       if (m.high) m.high.marker.remove();
-      const marker = MapsHelper.marker(map, lat, lon, { color: "#b23926", popupHtml: "High point" });
-      m.high = { marker, lat, lon };
+      const entry = { lat, lon };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: "#b23926", popupHtml: "High point", draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; },
+        onRemoveRequest: () => { entry.marker.remove(); if (Builder.state.markers.high === entry) Builder.state.markers.high = null; },
+      });
+      m.high = entry;
     } else if (mode === "low") {
       if (m.low) m.low.marker.remove();
-      const marker = MapsHelper.marker(map, lat, lon, { color: "#235aa3", popupHtml: "Low point" });
-      m.low = { marker, lat, lon };
+      const entry = { lat, lon };
+      entry.marker = MapsHelper.marker(map, lat, lon, {
+        color: "#235aa3", popupHtml: "Low point", draggable: true,
+        onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; },
+        onRemoveRequest: () => { entry.marker.remove(); if (Builder.state.markers.low === entry) Builder.state.markers.low = null; },
+      });
+      m.low = entry;
     } else if (mode === "slope") {
       if (!Builder.state.pendingSlopeStart) {
         Builder.state.pendingSlopeStart = [lat, lon];
@@ -183,7 +347,52 @@ const Builder = {
     const points = Builder.state.markers.greenOutline.map((p) => [p.lat, p.lon]);
     if (points.length >= 3) {
       MapsHelper.polygon(map, "green-outline", points, { fillColor: "#237044", opacity: 0.25, lineColor: "#237044" });
+    } else if (map && map.getLayer("green-outline-fill")) {
+      map.removeLayer("green-outline-fill");
+      map.removeLayer("green-outline-line");
+      map.removeSource("green-outline");
     }
+  },
+
+  // Entry-based removal (right-click on a marker, or the tee list's Remove
+  // button) — looks the entry up by identity rather than a stored index, so
+  // it stays correct even after other entries have been added/removed.
+  removeTeeEntry(entry) {
+    const m = Builder.state.markers;
+    const idx = m.teeSets.indexOf(entry);
+    if (idx < 0) return;
+    entry.marker.remove();
+    m.teeSets.splice(idx, 1);
+    Builder.renderTeeList();
+    Builder.updateDistances();
+  },
+
+  removeLandingEntry(entry) {
+    const m = Builder.state.markers;
+    const idx = m.landing.indexOf(entry);
+    if (idx < 0) return;
+    entry.marker.remove();
+    m.landing.splice(idx, 1);
+    Builder.updateDistances();
+  },
+
+  removeBunkerEntry(entry) {
+    const m = Builder.state.markers;
+    const idx = m.bunker.indexOf(entry);
+    if (idx < 0) return;
+    entry.marker.remove();
+    m.bunker.splice(idx, 1);
+    Builder.updateDistances();
+  },
+
+  removeGreenPoint(entry) {
+    const m = Builder.state.markers;
+    const idx = m.greenOutline.indexOf(entry);
+    if (idx < 0) return;
+    entry.marker.remove();
+    m.greenOutline.splice(idx, 1);
+    Builder.redrawGreenOutline();
+    Builder.updateDistances();
   },
 
   onClearGreenOutline() {
@@ -255,8 +464,9 @@ const Builder = {
         <div class="candidate" style="padding:8px 10px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <span class="swatch" style="background:${t.color}"></span>
-            <strong style="font-size:13px;">${escapeHtml(t.name)}</strong>
+            <input type="text" class="hb-tee-name" data-idx="${i}" value="${escapeHtml(t.name)}" style="font-size:13px; font-weight:700; border:1px solid transparent; border-radius:6px; padding:2px 4px; width:120px;" />
             ${straight ? `<span style="color:#68776d; font-size:12px;">(${fmtNum(straight)} yds to green)</span>` : ""}
+            ${t.aiEstimated ? `<span style="color:#9a6a00; font-size:11px; font-weight:700;">AI estimate</span>` : ""}
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
             <input type="number" class="hb-tee-yardage" data-idx="${i}" placeholder="${straight ? Math.round(straight) : "yards"}" value="${t.yardage ?? ""}" style="width:80px; padding:6px 8px; border:1px solid #ccd6cd; border-radius:8px;" />
@@ -272,6 +482,14 @@ const Builder = {
       input.addEventListener("change", () => {
         const idx = Number(input.dataset.idx);
         m.teeSets[idx].yardage = input.value ? Number(input.value) : null;
+      })
+    );
+    wrap.querySelectorAll(".hb-tee-name").forEach((input) =>
+      input.addEventListener("change", () => {
+        const idx = Number(input.dataset.idx);
+        const t = m.teeSets[idx];
+        t.name = input.value.trim() || t.name;
+        if (t.marker) t.marker.setPopup(new mapboxgl.Popup({ offset: 16 }).setHTML(escapeHtml(t.name)));
       })
     );
   },
@@ -347,6 +565,11 @@ const Builder = {
     Builder.el("hb-slope-confidence").value = (hole.green_reading_data && hole.green_reading_data.slope_confidence) || "";
     Builder.el("hb-green-notes").value = (hole.green_reading_data && hole.green_reading_data.green_notes) || "";
     Builder.el("hb-save-status").textContent = "";
+    // Carries forward across reloads so a hole that started from AI
+    // auto-detect keeps that provenance tag even after the page is
+    // revisited — see onSave() and storage.js's "ai-assisted" source value.
+    Builder.state.aiAssisted = hole.source === "ai-assisted";
+    Builder.setAiStatus("");
 
     // Data (tee list, live distances, plays-like) always loads from the
     // saved record, whether or not a Mapbox token is set — only the visual
@@ -357,31 +580,61 @@ const Builder = {
     const place = () => {
       const m = Builder.state.markers;
       (hole.tee_sets || []).forEach((t) => {
-        const marker = map ? MapsHelper.marker(map, t.lat, t.lon, { color: t.color || "#4b5a52", popupHtml: escapeHtml(t.name || "") }) : null;
-        m.teeSets.push({ marker, ...t });
+        const entry = { ...t };
+        entry.marker = map ? MapsHelper.marker(map, t.lat, t.lon, {
+          color: t.color || "#4b5a52", popupHtml: escapeHtml(t.name || ""), draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.renderTeeList(); Builder.updateDistances(); },
+          onRemoveRequest: () => Builder.removeTeeEntry(entry),
+        }) : null;
+        m.teeSets.push(entry);
       });
       Builder.renderTeeList();
       (hole.strategy_data.landing_zones || []).forEach((lz) => {
-        const marker = map ? MapsHelper.marker(map, lz.lat, lz.lon, { color: "#916019", popupHtml: escapeHtml(lz.name || "") }) : null;
-        m.landing.push({ marker, ...lz });
+        const entry = { ...lz };
+        entry.marker = map ? MapsHelper.marker(map, lz.lat, lz.lon, {
+          color: "#916019", popupHtml: escapeHtml(lz.name || ""), draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.updateDistances(); },
+          onRemoveRequest: () => Builder.removeLandingEntry(entry),
+        }) : null;
+        m.landing.push(entry);
       });
       (hole.hazards || []).forEach((hz) => {
-        const marker = map ? MapsHelper.marker(map, hz.lat, hz.lon, { color: "#c9a227", popupHtml: escapeHtml(hz.note || "") }) : null;
-        m.bunker.push({ marker, ...hz });
+        const entry = { ...hz };
+        entry.marker = map ? MapsHelper.marker(map, hz.lat, hz.lon, {
+          color: "#c9a227", popupHtml: escapeHtml(hz.note || ""), draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.updateDistances(); },
+          onRemoveRequest: () => Builder.removeBunkerEntry(entry),
+        }) : null;
+        m.bunker.push(entry);
       });
       (hole.green_data.polygon || []).forEach(([lat, lon]) => {
-        const marker = map ? MapsHelper.marker(map, lat, lon, { color: "#237044" }) : null;
-        m.greenOutline.push({ marker, lat, lon });
+        const entry = { lat, lon };
+        entry.marker = map ? MapsHelper.marker(map, lat, lon, {
+          color: "#237044", draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; Builder.redrawGreenOutline(); Builder.updateDistances(); },
+          onRemoveRequest: () => Builder.removeGreenPoint(entry),
+        }) : null;
+        m.greenOutline.push(entry);
       });
       if (map) Builder.redrawGreenOutline();
       const gr = hole.green_reading_data || {};
       if (gr.high_point) {
-        const marker = map ? MapsHelper.marker(map, gr.high_point[0], gr.high_point[1], { color: "#b23926", popupHtml: "High point" }) : null;
-        m.high = { marker, lat: gr.high_point[0], lon: gr.high_point[1] };
+        const entry = { lat: gr.high_point[0], lon: gr.high_point[1] };
+        entry.marker = map ? MapsHelper.marker(map, entry.lat, entry.lon, {
+          color: "#b23926", popupHtml: "High point", draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; },
+          onRemoveRequest: () => { entry.marker.remove(); if (Builder.state.markers.high === entry) Builder.state.markers.high = null; },
+        }) : null;
+        m.high = entry;
       }
       if (gr.low_point) {
-        const marker = map ? MapsHelper.marker(map, gr.low_point[0], gr.low_point[1], { color: "#235aa3", popupHtml: "Low point" }) : null;
-        m.low = { marker, lat: gr.low_point[0], lon: gr.low_point[1] };
+        const entry = { lat: gr.low_point[0], lon: gr.low_point[1] };
+        entry.marker = map ? MapsHelper.marker(map, entry.lat, entry.lon, {
+          color: "#235aa3", popupHtml: "Low point", draggable: true,
+          onDragEnd: (nlat, nlon) => { entry.lat = nlat; entry.lon = nlon; },
+          onRemoveRequest: () => { entry.marker.remove(); if (Builder.state.markers.low === entry) Builder.state.markers.low = null; },
+        }) : null;
+        m.low = entry;
       }
       (gr.slope_arrows || []).forEach((arrow, i) => {
         if (map) MapsHelper.line(map, `slope-${i + 1}`, [arrow.from, arrow.to], { color: "#b23926" });
@@ -462,6 +715,14 @@ const Builder = {
       },
       hazards: m.bunker.map((hz) => ({ type: hz.type, lat: hz.lat, lon: hz.lon, note: hz.note })),
     };
+    // A hole that started from Auto-detect (even if every point was then
+    // dragged/edited) is tagged "ai-assisted" rather than the default
+    // "verified" — export-geometry.js and any downstream guide-writing job
+    // read this to know the points came from a human-reviewed AI reading of
+    // satellite imagery, not fully independent hand-placement. See the
+    // comment above AIDetect in js/ai-detect.js for why this distinction
+    // matters.
+    if (Builder.state.aiAssisted) holeData.source = "ai-assisted";
     Store.mergeManualHole(record, holeNum, holeData);
     Store.mergeGreenDetail(record, holeNum, {
       high_point: m.high ? [m.high.lat, m.high.lon] : null,

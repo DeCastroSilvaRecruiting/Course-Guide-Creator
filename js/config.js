@@ -38,6 +38,9 @@ const Settings = {
   opentopoKey() {
     return Settings.get().opentopoKey || "";
   },
+  anthropicKey() {
+    return Settings.get().anthropicKey || "";
+  },
 };
 
 // Mirrors the Python `course_file_slug()` helper — a filesystem/localStorage

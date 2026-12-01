@@ -29,9 +29,11 @@
         <p class="section-copy">These are free API keys you create yourself. They're stored only in this browser's
           local storage, never committed to the repo. Get a Mapbox public token at
           <a href="https://account.mapbox.com/" target="_blank" rel="noopener">account.mapbox.com</a> (restrict it to
-          your GitHub Pages domain) and an OpenTopography key at
+          your GitHub Pages domain), an OpenTopography key at
           <a href="https://opentopography.org/" target="_blank" rel="noopener">opentopography.org</a> (optional —
-          only needed for elevation data).</p>
+          only needed for elevation data), and an Anthropic API key at
+          <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a> (optional —
+          only needed for the "Auto-detect from satellite" button in Hole Builder).</p>
         <form id="settings-form" class="search-form">
           <div class="field">
             <label for="mapbox-token">Mapbox public token</label>
@@ -40,6 +42,10 @@
           <div class="field">
             <label for="opentopo-key">OpenTopography API key (optional)</label>
             <input id="opentopo-key" type="text" placeholder="Leave blank to skip elevation" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="anthropic-key">Anthropic API key (optional — powers AI auto-detect)</label>
+            <input id="anthropic-key" type="password" placeholder="sk-ant-…" autocomplete="off" />
           </div>
           <div style="display:flex; align-items:center; gap:12px;">
             <button class="btn" type="submit">Save settings</button>
