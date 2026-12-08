@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Auto-map course — Course Guide Creator</title>
+<meta name="description" content="Automatically detect every hole's tees, green and hazards from satellite imagery, matched to the scorecard." />
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#173d2b" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.css" />
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.js"></script>
+<link rel="stylesheet" href="css/styles.css" />
+<style>
+  .am-hole-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 10px; background: #fff; }
+  .am-hole-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .am-hole-head h4 { margin: 0; font-size: 16px; color: var(--green-900); }
+  .am-tee-list { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .am-tee-list span { display:inline-block; margin-right: 12px; }
+  .am-actions { display:flex; gap:8px; margin-top: 10px; }
+  .am-warnings li { margin-bottom: 4px; }
+  .am-progress { font-size: 13px; color: var(--green-700); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="card">
+    <div class="hero">
+      <div class="kicker"><a href="index.html" id="am-back-link" style="color:inherit;">&larr; Course Guide Creator</a></div>
+      <h1>Auto-map <span id="am-course-name"></span></h1>
+      <p class="lead">Frame the course on the map, paste its scorecard, and let Claude propose every hole's tee boxes,
+        green outline and nearby hazards from satellite imagery — matched to the scorecard's own yardages. Nothing is
+        saved until you review and accept each hole.</p>
+    </div>
+    <div class="content">
+
+      <div class="section" id="am-no-key-panel" style="display:none;">
+        <div class="panel panel-amber">Add an Anthropic API key in Settings (on the course list page) before running
+          auto-map — it's what powers the satellite-image analysis. <a href="index.html#settings-section">Go to Settings</a>.</div>
+      </div>
+
+      <div class="section">
+        <h2 class="section-title">1. Frame the course</h2>
+        <p class="section-copy">Pan and zoom so the satellite view covers the whole course, including every hole's
+          tees and green. This exact view is what gets tiled and analyzed — leaving out part of the course just means
+          that part won't get auto-mapped (you can still add it by hand in Hole Builder).</p>
+        <div class="map-card">
+          <div id="am-map" class="map-canvas" style="height:420px;"></div>
+        </div>
+        <div style="margin-top:10px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <button class="btn secondary" id="am-use-view" type="button">Use this view as the course extent</button>
+          <span id="am-extent-status" style="font-size:13px; color:var(--muted);">No extent set yet.</span>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2 class="section-title">2. Paste the scorecard</h2>
+        <p class="section-copy">Copy the scorecard text from the course's website, a PDF, or a GPS app — par, stroke
+          index and yardages per tee — and paste it below. Claude reads whatever layout it's in.</p>
+        <div class="field">
+          <label for="am-scorecard-text">Scorecard text</label>
+          <textarea id="am-scorecard-text" rows="8" placeholder="Paste the full scorecard here, including hole numbers, par, stroke index/handicap, and yardages for each tee…"></textarea>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button class="btn secondary" id="am-parse-scorecard" type="button">Parse scorecard</button>
+          <span id="am-parse-status" style="font-size:13px; color:var(--muted);"></span>
+        </div>
+        <div id="am-parse-result" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="section">
+        <h2 class="section-title">3. Run auto-map</h2>
+        <p class="section-copy">Scans the framed area in overlapping tiles, asks Claude to find every tee box, green
+          and hazard, then matches the result to scorecard hole numbers by yardage and routing. A full course usually
+          takes a few minutes — this calls the vision model once per tile.</p>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button class="btn" id="am-run" type="button" disabled>Run auto-map</button>
+          <span id="am-run-status" class="am-progress"></span>
+        </div>
+      </div>
+
+      <div class="section" id="am-review-section" style="display:none;">
+        <h2 class="section-title">4. Review &amp; save</h2>
+        <div id="am-review-warnings"></div>
+        <div id="am-review-list"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer class="app-footer">Course Guide Creator — satellite analysis via Claude, imagery via Esri World Imagery. Nothing is saved until you accept a hole below.</footer>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/ai-detect.js"></script>
+<script src="js/scorecard-parse.js"></script>
+<script src="js/course-automap.js"></script>
+<script src="js/automap.js"></script>
+</body>
+</html>

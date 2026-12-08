@@ -227,6 +227,7 @@ async maybeRefreshElevation(record) {
     App.el("results-verification").innerHTML = Verification.renderHtml(record);
     App.el("results-builder-link").href = `hole-builder.html?slug=${encodeURIComponent(record.slug)}&hole=1`;
         App.el("results-guide-link").href = `guide.html?slug=${encodeURIComponent(record.slug)}`;
+    App.el("results-automap-link").href = `automap.html?slug=${encodeURIComponent(record.slug)}`;
     App.el("results-play-link").href = `play.html?slug=${encodeURIComponent(record.slug)}`;
     App.el("results-export-geometry").onclick = () => ExportGeometry.download(record);
 

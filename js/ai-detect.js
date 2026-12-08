@@ -124,56 +124,6 @@ const AIDetect = {
     return { system, user };
   },
 
-  async callClaude({ apiKey, system, user, imageBase64, mediaType }) {
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model: AIDetect.MODEL,
-        max_tokens: 2000,
-        system,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "image", source: { type: "base64", media_type: mediaType, data: imageBase64 } },
-              { type: "text", text: user },
-            ],
-          },
-        ],
-      }),
-    });
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok) {
-      const msg = (data && data.error && data.error.message) || `HTTP ${resp.status}`;
-      throw new Error(`Claude API error: ${msg}`);
-    }
-    const text = data && data.content && data.content[0] && data.content[0].text;
-    if (!text) throw new Error("Claude's response had no text content.");
-    return text;
-  },
-
-  // Strips a ```json ... ``` fence if present (models do this even when told
-  // not to) and parses. Throws with the raw text attached so the caller can
-  // show the user what actually came back rather than a bare "invalid JSON".
-  parseJson(text) {
-    let cleaned = text.trim();
-    const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced) cleaned = fenced[1].trim();
-    try {
-      return JSON.parse(cleaned);
-    } catch (e) {
-      const err = new Error("Claude's reply wasn't valid JSON — it may have added commentary outside the JSON object.");
-      err.raw = text;
-      throw err;
-    }
-  },
-
   // Top-level orchestration: frame -> fetch image -> call Claude -> parse ->
   // convert every point back to real lat/lon. Returns a plain result object;
   // throws (with a human-readable .message) on any failure — the caller is
@@ -188,8 +138,16 @@ const AIDetect = {
 
     if (onProgress) onProgress("Asking Claude to identify tees, green and hazards (10-30s)…");
     const { system, user } = AIDetect.buildPrompt(courseName, holeNum, img.widthPx, img.heightPx);
-    const replyText = await AIDetect.callClaude({ apiKey, system, user, imageBase64: base64, mediaType });
-    const reply = AIDetect.parseJson(replyText);
+    const replyText = await ClaudeAPI.call({
+      apiKey,
+      model: AIDetect.MODEL,
+      system,
+      content: [
+        { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
+        { type: "text", text: user },
+      ],
+    });
+    const reply = ClaudeAPI.parseJson(replyText);
 
     const toLL = (p) => AIDetect.fracToLatLon(p.x, p.y, bounds);
     const tees = Array.isArray(reply.tees)
