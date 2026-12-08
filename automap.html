@@ -35,11 +35,6 @@
     </div>
     <div class="content">
 
-      <div class="section" id="am-no-key-panel" style="display:none;">
-        <div class="panel panel-amber">Add an Anthropic API key in Settings (on the course list page) before running
-          auto-map — it's what powers the satellite-image analysis. <a href="index.html#settings-section">Go to Settings</a>.</div>
-      </div>
-
       <div class="section">
         <h2 class="section-title">1. Frame the course</h2>
         <p class="section-copy">Pan and zoom so the satellite view covers the whole course, including every hole's
@@ -70,13 +65,40 @@
       </div>
 
       <div class="section">
-        <h2 class="section-title">3. Run auto-map</h2>
-        <p class="section-copy">Scans the framed area in overlapping tiles, asks Claude to find every tee box, green
-          and hazard, then matches the result to scorecard hole numbers by yardage and routing. A full course usually
-          takes a few minutes — this calls the vision model once per tile.</p>
-        <div style="display:flex; align-items:center; gap:12px;">
-          <button class="btn" id="am-run" type="button" disabled>Run auto-map</button>
-          <span id="am-run-status" class="am-progress"></span>
+        <h2 class="section-title">3. Get the proposal</h2>
+        <p class="section-copy">Two ways to run the analysis — pick whichever suits you. Either way, nothing is saved
+          until you review it below.</p>
+
+        <div class="am-hole-card" style="margin-bottom:14px;">
+          <h4 style="margin:0 0 6px; font-size:15px; color:var(--green-900);">Option A — Run automatically here</h4>
+          <p class="am-tee-list" style="margin:0 0 10px;">Scans the framed area in overlapping tiles, asks Claude to
+            find every tee box, green and hazard, then matches the result to scorecard hole numbers. Needs your own
+            Anthropic API key in Settings, and calls the vision model once per tile (a full course can take a few
+            minutes and a small amount of API usage).</p>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button class="btn" id="am-run" type="button" disabled>Run auto-map</button>
+            <span id="am-run-status" class="am-progress"></span>
+          </div>
+          <div id="am-no-key-panel" style="display:none; margin-top:10px;">
+            <div class="panel panel-amber">No Anthropic key in Settings yet — use Option B below instead, or
+              <a href="index.html#settings-section">add a key here</a> to use this option.</div>
+          </div>
+        </div>
+
+        <div class="am-hole-card">
+          <h4 style="margin:0 0 6px; font-size:15px; color:var(--green-900);">Option B — No API key, via chat</h4>
+          <p class="am-tee-list" style="margin:0 0 10px;">Download a small job file (just the framed area and your
+            pasted scorecard text — no key needed), send it to Claude in a chat and ask it to process it, then load
+            the results file it sends back here.</p>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+            <button class="btn secondary" id="am-download-job" type="button" disabled>Download job package</button>
+            <span id="am-download-status" style="font-size:13px; color:var(--muted);"></span>
+          </div>
+          <div class="field" style="max-width:420px; margin-bottom:6px;">
+            <label for="am-results-file">Load the results file Claude sends back</label>
+            <input type="file" id="am-results-file" accept="application/json" />
+          </div>
+          <span id="am-load-status" style="font-size:13px; color:var(--muted);"></span>
         </div>
       </div>
 

@@ -38,6 +38,9 @@ const AutoMap = {
     AutoMap.el("am-use-view").addEventListener("click", AutoMap.onUseView);
     AutoMap.el("am-parse-scorecard").addEventListener("click", AutoMap.onParseScorecard);
     AutoMap.el("am-run").addEventListener("click", AutoMap.onRun);
+    AutoMap.el("am-scorecard-text").addEventListener("input", AutoMap.updateDownloadEnabled);
+    AutoMap.el("am-download-job").addEventListener("click", AutoMap.onDownloadJob);
+    AutoMap.el("am-results-file").addEventListener("change", AutoMap.onLoadResultsFile);
   },
 
   initMap() {
@@ -60,6 +63,7 @@ const AutoMap = {
     const tiles = CourseAutoMap.planTiles(AutoMap.state.bounds);
     AutoMap.el("am-extent-status").textContent = `Extent set — this will scan ~${tiles.length} satellite tile${tiles.length === 1 ? "" : "s"}.`;
     AutoMap.updateRunEnabled();
+    AutoMap.updateDownloadEnabled();
   },
 
   async onParseScorecard() {
@@ -113,6 +117,81 @@ const AutoMap = {
   updateRunEnabled() {
     const ready = !!(AutoMap.state.bounds && AutoMap.state.scorecard && AutoMap.state.scorecard.holes.length && Settings.anthropicKey());
     AutoMap.el("am-run").disabled = !ready;
+  },
+
+  // Option B (no API key) only needs a framed extent and *some* pasted
+  // scorecard text — it doesn't need Settings.anthropicKey() or the
+  // "Parse scorecard" button at all, since whoever processes the job file
+  // (a human pasting it into a Claude chat) reads the raw text themselves.
+  updateDownloadEnabled() {
+    const rawText = AutoMap.el("am-scorecard-text").value;
+    const ready = !!(AutoMap.state.bounds && rawText && rawText.trim());
+    AutoMap.el("am-download-job").disabled = !ready;
+  },
+
+  // Packages just enough for someone (a person, or Claude in a chat) to
+  // reproduce the exact same tiling this page would have run — course
+  // name/slug for context, the framed bounds (CourseAutoMap.planTiles() is
+  // a pure function of this, so whoever processes the job recomputes the
+  // identical tile grid), and the raw pasted scorecard text, unparsed. No
+  // API key, no network call, just a file download — the browser-side
+  // equivalent of ExportGeometry.download() elsewhere in this app.
+  onDownloadJob() {
+    const { bounds, record } = AutoMap.state;
+    const rawText = AutoMap.el("am-scorecard-text").value;
+    if (!bounds || !rawText.trim()) return;
+    const job = {
+      format: "cgc-automap-job.v1",
+      course_name: record.course_name,
+      slug: record.slug,
+      bounds,
+      scorecard_raw_text: rawText,
+    };
+    const blob = new Blob([JSON.stringify(job, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${record.slug}-automap-job.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    AutoMap.el("am-download-status").textContent = "Downloaded — send this file to Claude in a chat and ask it to process the course auto-map job, then load the result it sends back below.";
+  },
+
+  // Accepts whatever JSON file comes back from that chat. Deliberately
+  // tolerant of a hand-assembled file missing an optional field (defaults
+  // each array to empty / tileCount to 0) rather than throwing, since this
+  // file isn't produced by this app's own tested code path — a person (or
+  // Claude) wrote it by hand to match CourseAutoMap.run()'s result shape.
+  onLoadResultsFile(ev) {
+    const file = ev.target.files && ev.target.files[0];
+    const statusEl = AutoMap.el("am-load-status");
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!Array.isArray(parsed.proposedHoles)) throw new Error('missing a "proposedHoles" array');
+        const proposal = {
+          proposedHoles: parsed.proposedHoles,
+          unmatchedTees: parsed.unmatchedTees || [],
+          unmatchedGreens: parsed.unmatchedGreens || [],
+          unmatchedScorecardHoles: parsed.unmatchedScorecardHoles || [],
+          tileCount: parsed.tileCount || 0,
+          tileErrors: parsed.tileErrors || [],
+        };
+        AutoMap.state.proposal = proposal;
+        statusEl.textContent = `Loaded — ${proposal.proposedHoles.length} proposed hole(s).`;
+        AutoMap.renderReview(proposal);
+      } catch (e) {
+        statusEl.textContent = `Couldn't read that file: ${e.message}`;
+      }
+    };
+    reader.onerror = () => {
+      statusEl.textContent = "Couldn't read that file.";
+    };
+    reader.readAsText(file);
   },
 
   async onRun() {
